@@ -79,13 +79,14 @@ const sounds = new SoundManager();
 
 // --- 1B. Background Music Controller (ludo-bgm.mp3) ---
 const bgmController = {
-  volume: 0.22,
+  volume: 0.45,
   getEl() {
     return document.getElementById('ludoBgm');
   },
   play() {
     const el = this.getEl();
     if (!el || !sounds.enabled) return;
+    el.muted = false;
     el.volume = this.volume;
     el.play().catch(() => {});
   },
@@ -1880,4 +1881,12 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   onlineEngine.checkUrlParams();
+
+  // Browser autoplay fallback: ensure BGM starts on first tap if match is active
+  document.addEventListener('click', () => {
+    const el = bgmController.getEl();
+    if (el && el.paused && isMatchActive && !isPaused && sounds.enabled) {
+      bgmController.play();
+    }
+  });
 });
