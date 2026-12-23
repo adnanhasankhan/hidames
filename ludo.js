@@ -164,7 +164,9 @@ let currentConfig = {
 };
 
 let isMatchActive = false;
+let isPaused = false;
 let activePlayers = [];
+let finishedOrder = []; // Order in which players finish all 4 tokens
 let currentTurnIdx = 0;
 let diceVal = null;
 let hasRolled = false;
@@ -376,11 +378,89 @@ function openSetupModal() {
   document.getElementById('setupModal').classList.remove('hidden');
   document.getElementById('winnerModal').classList.add('hidden');
   document.getElementById('onlineLobbyModal').classList.add('hidden');
-  switchSetupTab('local');
+  document.getElementById('pauseModal').classList.add('hidden');
+
+  const continueWrapper = document.getElementById('continueMatchWrapper');
+  if (continueWrapper) {
+    continueWrapper.classList.toggle('hidden', !isMatchActive);
+  }
+
+  if (isMatchActive) {
+    isPaused = true;
+    updatePauseBtnUI();
+  }
+
+  switchSetupTab(currentConfig.mode || 'local');
+}
+
+function continueCurrentGame() {
+  document.getElementById('setupModal').classList.add('hidden');
+  document.getElementById('pauseModal').classList.add('hidden');
+  document.getElementById('rulesModal').classList.add('hidden');
+  document.getElementById('exitConfirmModal').classList.add('hidden');
+  if (isMatchActive && isPaused) {
+    resumeGame();
+  }
+}
+
+function pauseGame() {
+  if (!isMatchActive || isPaused) return;
+  isPaused = true;
+  updatePauseBtnUI();
+  document.getElementById('pauseModal').classList.remove('hidden');
+}
+
+function resumeGame() {
+  if (!isMatchActive) return;
+  isPaused = false;
+  updatePauseBtnUI();
+  document.getElementById('pauseModal').classList.add('hidden');
+
+  // Resume AI turn if it was waiting while paused
+  const color = activePlayers[currentTurnIdx];
+  const playerCfg = getActiveRoster().find(p => p.color === color);
+  if (currentConfig.mode !== 'online' && playerCfg && playerCfg.isAi && !hasRolled && !isMoving) {
+    setTimeout(rollDice, currentConfig.fastMode ? 350 : 600);
+  }
+}
+
+function togglePauseGame() {
+  if (!isMatchActive) return;
+  if (isPaused) {
+    resumeGame();
+  } else {
+    pauseGame();
+  }
+}
+
+function updatePauseBtnUI() {
+  const btn = document.getElementById('pauseToggleBtn');
+  if (btn) {
+    btn.textContent = isPaused ? '▶' : '⏸';
+    btn.title = isPaused ? 'Resume Game' : 'Pause Game';
+  }
+}
+
+function openExitConfirmModal() {
+  if (isMatchActive) {
+    isPaused = true;
+    updatePauseBtnUI();
+  }
+  document.getElementById('exitConfirmModal').classList.remove('hidden');
+}
+
+function closeExitConfirmModal() {
+  document.getElementById('exitConfirmModal').classList.add('hidden');
+  if (isMatchActive && isPaused) {
+    resumeGame();
+  }
 }
 
 function closeRulesModal() {
   document.getElementById('rulesModal').classList.add('hidden');
+  if (isMatchActive && isPaused) {
+    resumeGame();
+  }
 }
 
 // --- 6. Game Initialization ---
@@ -399,6 +479,8 @@ function restartWithSameSettings() {
 
 function initMatch() {
   isMatchActive = true;
+  isPaused = false;
+  updatePauseBtnUI();
   let count = 4;
   if (currentConfig.format === '2') count = 2;
   else if (currentConfig.format === '3' || currentConfig.format === '1v2') count = 3;
@@ -419,6 +501,7 @@ function initMatch() {
 
   const order = ['red', 'green', 'yellow', 'blue'];
   activePlayers = order.filter(c => activeRoster.some(p => p.color === c));
+  finishedOrder = [];
 
   tokens = {};
   activePlayers.forEach(c => {
@@ -431,15 +514,22 @@ function initMatch() {
 
   ALL_COLORS.forEach(c => {
     const pod = document.getElementById(`pod-${c}`);
+    pod.classList.remove('finished-pod', 'active-turn');
+    const diceLabel = document.querySelector(`#dice-${c} .dice-label`);
     const cfg = activeRoster.find(p => p.color === c);
 
     if (cfg) {
       pod.classList.remove('disabled');
       document.getElementById(`name-${c}`).textContent = cfg.name;
       document.getElementById(`team-${c}`).textContent = (currentConfig.format.includes('v') ? `[Team ${cfg.team}]` : '');
-      document.getElementById(`status-${c}`).textContent = cfg.isAi ? 'BOT' : 'READY';
+      document.getElementById(`status-${c}`).textContent = cfg.isAi ? 'BOT' : 'WAITING';
+      if (diceLabel) diceLabel.textContent = 'ROLL';
     } else {
       pod.classList.add('disabled');
+      document.getElementById(`name-${c}`).textContent = 'INACTIVE';
+      document.getElementById(`team-${c}`).textContent = '';
+      document.getElementById(`status-${c}`).textContent = 'INACTIVE PLAYER';
+      if (diceLabel) diceLabel.textContent = 'INACTIVE';
     }
   });
 
@@ -598,18 +688,33 @@ function buildBoard() {
 
 // --- 7. Turn Flow & Snapshot ---
 function startTurn(color) {
+  if (finishedOrder.includes(color)) {
+    const nextColor = getNextActiveColor(activePlayers.indexOf(color));
+    currentTurnIdx = activePlayers.indexOf(nextColor);
+    color = nextColor;
+  }
+
   hasRolled = false;
   diceVal = null;
   clearHighlights();
 
   turnSnapshot = JSON.parse(JSON.stringify(tokens));
 
-  document.querySelectorAll('.player-pod').forEach(p => p.classList.remove('active-turn'));
+  document.querySelectorAll('.player-pod').forEach(p => {
+    p.classList.remove('active-turn');
+    const pColor = p.dataset.color;
+    if (pColor && activePlayers.includes(pColor) && !finishedOrder.includes(pColor)) {
+      const cfg = getActiveRoster().find(pl => pl.color === pColor);
+      const st = document.getElementById(`status-${pColor}`);
+      if (st) st.textContent = (cfg && cfg.isAi) ? 'BOT' : 'WAITING';
+    }
+  });
+
   const activePod = document.getElementById(`pod-${color}`);
   if (activePod) activePod.classList.add('active-turn');
 
   const banner = document.getElementById('turnAnnouncement');
-  const playerCfg = currentConfig.players.find(p => p.color === color);
+  const playerCfg = getActiveRoster().find(p => p.color === color);
   
   if (currentConfig.mode === 'online') {
     if (color === myOnlineColor) {
@@ -626,7 +731,7 @@ function startTurn(color) {
 
   document.getElementById(`status-${color}`).textContent = 'ROLLING...';
 
-  if (currentConfig.mode !== 'online' && playerCfg && playerCfg.isAi) {
+  if (!isPaused && currentConfig.mode !== 'online' && playerCfg && playerCfg.isAi) {
     setTimeout(rollDice, currentConfig.fastMode ? 350 : 700);
   }
 }
@@ -634,9 +739,10 @@ function startTurn(color) {
 // Roll Dice Engine
 function rollDice(forcedVal = null) {
   if (hasRolled || isMoving) return;
-  sounds.roll();
-
+  if (isPaused && forcedVal === null) return;
   const color = activePlayers[currentTurnIdx];
+  if (finishedOrder.includes(color)) return;
+  sounds.roll();
   const diceBox = document.getElementById(`dice-${color}`);
   const diceFace = document.getElementById(`dice-face-${color}`);
 
@@ -862,9 +968,10 @@ async function moveToken(token, isRemote = false, remoteData = null) {
 
   renderAllTokens();
 
-  const earnedBonus = (roll === 6 && consecutiveSixes < 3) || !!capturedTokenInfo || broughtHome;
-  const nextPlayerIdx = (currentTurnIdx + 1) % activePlayers.length;
-  const nextTurnColor = earnedBonus ? token.color : activePlayers[nextPlayerIdx];
+  const isTeamMode = currentConfig.format.includes('v');
+  const playerAllHome = tokens[token.color] && tokens[token.color].every(t => t.stepCount === 56);
+  const earnedBonus = !playerAllHome && ((roll === 6 && consecutiveSixes < 3) || !!capturedTokenInfo || broughtHome);
+  const nextTurnColor = earnedBonus ? token.color : getNextActiveColor(currentTurnIdx);
 
   // Broadcast Authoritative Synchronized Outcome BEFORE victory check so opponent sees the winning move
   if (currentConfig.mode === 'online' && !isRemote) {
@@ -880,7 +987,7 @@ async function moveToken(token, isRemote = false, remoteData = null) {
     });
   }
 
-  if (checkVictory(token.color)) {
+  if (checkVictory(token.color, isTeamMode)) {
     isMoving = false;
     return;
   }
@@ -910,34 +1017,146 @@ async function moveToken(token, isRemote = false, remoteData = null) {
   }
 }
 
-function checkVictory(activeColor) {
+function getRankLabel(rankNum) {
+  if (rankNum === 1) return '🏆 CHAMPION';
+  if (rankNum === 2) return '🥈 2ND PLACE';
+  if (rankNum === 3) return '🥉 3RD PLACE';
+  return `${rankNum}TH PLACE`;
+}
+
+function applyFinishedPodBadge(color, rankNum) {
+  const pod = document.getElementById(`pod-${color}`);
+  const statusEl = document.getElementById(`status-${color}`);
+  if (pod) {
+    pod.classList.remove('active-turn');
+    pod.classList.add('finished-pod');
+  }
+  if (statusEl) statusEl.textContent = getRankLabel(rankNum);
+
+  // Also show rank badge inside the player's own 6x6 base quadrant square
+  const slotCard = document.getElementById(`slots-${color}`);
+  if (slotCard && !slotCard.querySelector('.base-rank-overlay')) {
+    const posText = rankNum === 1 ? '🏆 1ST' : rankNum === 2 ? '🥈 2ND' : '🥉 3RD';
+    const subText = rankNum === 1 ? 'CHAMPION' : `${rankNum}${rankNum === 2 ? 'ND' : 'RD'} PLACE`;
+    const badge = document.createElement('div');
+    badge.className = 'base-rank-overlay';
+    badge.innerHTML = `<span class="rank-pos">${posText}</span><span class="rank-sub">${subText}</span>`;
+    slotCard.appendChild(badge);
+  }
+}
+
+function renderStandings(entries) {
+  const listEl = document.getElementById('standingsList');
+  if (!listEl) return;
+  listEl.innerHTML = entries.map(entry => `
+    <div class="standing-row ${entry.isFirst ? 'rank-1' : ''} ${entry.isLost ? 'rank-lost' : ''}">
+      <div class="standing-player">
+        <span class="standing-dot" style="background: var(--${entry.color})"></span>
+        <span>${entry.name}</span>
+      </div>
+      <span class="standing-rank">${entry.rankLabel}</span>
+    </div>
+  `).join('');
+}
+
+function getNextActiveColor(fromIndex) {
+  for (let offset = 1; offset <= activePlayers.length; offset++) {
+    const idx = (fromIndex + offset) % activePlayers.length;
+    const candidate = activePlayers[idx];
+    if (!finishedOrder.includes(candidate)) {
+      return candidate;
+    }
+  }
+  return activePlayers[fromIndex];
+}
+
+function checkVictory(activeColor, isTeam = currentConfig.format.includes('v')) {
   const roster = getActiveRoster();
   const activeCfg = roster.find(p => p.color === activeColor);
   if (!activeCfg) return false;
 
-  const isTeam = currentConfig.format.includes('v');
-  const teamMembers = isTeam
-    ? roster.filter(p => p.team === activeCfg.team && activePlayers.includes(p.color))
-    : [activeCfg];
-  const won = teamMembers.every(m => tokens[m.color] && tokens[m.color].every(t => t.stepCount === 56));
+  // --- Team Mode: First team to get all members' tokens home wins ---
+  if (isTeam) {
+    const teamMembers = roster.filter(p => p.team === activeCfg.team && activePlayers.includes(p.color));
+    const teamWon = teamMembers.every(m => tokens[m.color] && tokens[m.color].every(t => t.stepCount === 56));
+    if (!teamWon) return false;
 
-  if (won) {
     sounds.win();
     isMatchActive = false;
     const winnerModal = document.getElementById('winnerModal');
     const winnerText = document.getElementById('winnerText');
     const winnerBadge = document.getElementById('winnerBadge');
 
-    if (isTeam) {
-      winnerText.textContent = `TEAM ${activeCfg.team} VICTORY!`;
-      winnerBadge.textContent = teamMembers.map(m => m.name).join(' & ');
-      winnerBadge.style.color = 'var(--gold)';
-    } else {
-      winnerText.textContent = `${activeCfg.name.toUpperCase()} WINS!`;
-      winnerBadge.textContent = `${activeColor.toUpperCase()} CHAMPION`;
-      winnerBadge.style.color = `var(--${activeColor})`;
+    winnerText.textContent = `TEAM ${activeCfg.team} VICTORY!`;
+    winnerBadge.textContent = teamMembers.map(m => m.name).join(' & ');
+    winnerBadge.style.color = 'var(--gold)';
+
+    const losingMembers = roster.filter(p => p.team !== activeCfg.team && activePlayers.includes(p.color));
+    renderStandings([
+      ...teamMembers.map(m => ({ color: m.color, name: m.name, rankLabel: '🏆 CHAMPION', isFirst: true })),
+      ...losingMembers.map(m => ({ color: m.color, name: m.name, rankLabel: '❌ LOST', isLost: true }))
+    ]);
+
+    winnerModal.classList.remove('hidden');
+    return true;
+  }
+
+  // --- Individual Mode (2, 3, or 4 Players) ---
+  const playerWon = tokens[activeColor] && tokens[activeColor].every(t => t.stepCount === 56);
+  if (!playerWon) return false;
+
+  if (!finishedOrder.includes(activeColor)) {
+    finishedOrder.push(activeColor);
+    const rankNum = finishedOrder.length;
+    applyFinishedPodBadge(activeColor, rankNum);
+
+    const remaining = activePlayers.filter(c => !finishedOrder.includes(c));
+
+    // If more than 1 player is still left (e.g. 1st in 3P/4P, or 2nd in 4P), continue the match!
+    if (remaining.length > 1) {
+      sounds.win();
+      showToast(`${getRankLabel(rankNum)}: ${activeCfg.name.toUpperCase()}!`);
+      return false;
     }
 
+    // Match Complete: 1st = Champion, 2nd = 2nd, 3rd = 3rd, Last Remaining = Lost
+    sounds.win();
+    isMatchActive = false;
+
+    const championColor = finishedOrder[0];
+    const championCfg = roster.find(p => p.color === championColor) || activeCfg;
+
+    const standings = finishedOrder.map((c, idx) => {
+      const p = roster.find(x => x.color === c);
+      return {
+        color: c,
+        name: p ? p.name : c.toUpperCase(),
+        rankLabel: getRankLabel(idx + 1),
+        isFirst: idx === 0
+      };
+    });
+
+    remaining.forEach(c => {
+      const p = roster.find(x => x.color === c);
+      const statusEl = document.getElementById(`status-${c}`);
+      if (statusEl) statusEl.textContent = '❌ LOST';
+      standings.push({
+        color: c,
+        name: p ? p.name : c.toUpperCase(),
+        rankLabel: '❌ LOST',
+        isLost: true
+      });
+    });
+
+    const winnerModal = document.getElementById('winnerModal');
+    const winnerText = document.getElementById('winnerText');
+    const winnerBadge = document.getElementById('winnerBadge');
+
+    winnerText.textContent = `${championCfg.name.toUpperCase()} WINS!`;
+    winnerBadge.textContent = `${championColor.toUpperCase()} CHAMPION`;
+    winnerBadge.style.color = `var(--${championColor})`;
+
+    renderStandings(standings);
     winnerModal.classList.remove('hidden');
     return true;
   }
@@ -947,8 +1166,9 @@ function checkVictory(activeColor) {
 
 function nextTurn() {
   consecutiveSixes = 0;
-  currentTurnIdx = (currentTurnIdx + 1) % activePlayers.length;
-  startTurn(activePlayers[currentTurnIdx]);
+  const nextColor = getNextActiveColor(currentTurnIdx);
+  currentTurnIdx = activePlayers.indexOf(nextColor);
+  startTurn(nextColor);
 }
 
 function pickAiMove(color, movable, roll) {
@@ -1042,6 +1262,7 @@ function renderAllTokens() {
       if (!group.isFinish) {
         pawn.onclick = (e) => {
           e.stopPropagation();
+          if (isPaused) return;
           if (pawn.classList.contains('can-move') && !isMoving) {
             if (currentConfig.mode === 'online' && tok.color !== myOnlineColor) return;
             moveToken(tok);
@@ -1218,6 +1439,7 @@ class HidamesOnlineEngine {
             tokens: tokens,
             currentTurnIdx: currentTurnIdx,
             activePlayers: activePlayers,
+            finishedOrder: finishedOrder,
             roomCode: this.roomCode
           });
           showToast(`🟢 ${existingPlayer.name} RECONNECTED!`);
@@ -1346,11 +1568,13 @@ class HidamesOnlineEngine {
       currentConfig.players = data.players;
       tokens = data.tokens;
       activePlayers = data.activePlayers;
+      finishedOrder = data.finishedOrder || [];
       currentTurnIdx = data.currentTurnIdx;
       isMatchActive = true;
 
       buildBoard();
       renderAllTokens();
+      finishedOrder.forEach((c, idx) => applyFinishedPodBadge(c, idx + 1));
       startTurn(activePlayers[currentTurnIdx]);
       showToast('🟢 RECONNECTED TO MATCH!');
       sounds.unlock();
@@ -1549,19 +1773,21 @@ const onlineEngine = new HidamesOnlineEngine();
 
 // --- 10. Startup & Click Listeners ---
 document.addEventListener('DOMContentLoaded', () => {
-  renderRosterGrid();
+  // Sync default format with active HTML chip (2 Players Criss-Cross)
+  setMatchFormat('2');
 
   ALL_COLORS.forEach(c => {
     const box = document.getElementById(`dice-${c}`);
     if (box) {
       box.onclick = () => {
-        if (activePlayers[currentTurnIdx] === c) {
+        if (isPaused) return;
+        if (activePlayers[currentTurnIdx] === c && !finishedOrder.includes(c)) {
           if (currentConfig.mode === 'online' && c !== myOnlineColor) {
             showToast("Wait for your turn!");
             return;
           }
 
-          const playerCfg = currentConfig.players.find(p => p.color === c);
+          const playerCfg = getActiveRoster().find(p => p.color === c);
           if (!playerCfg || !playerCfg.isAi) {
             rollDice();
           }
@@ -1569,6 +1795,19 @@ document.addEventListener('DOMContentLoaded', () => {
       };
     }
   });
+
+  const pauseBtn = document.getElementById('pauseToggleBtn');
+  if (pauseBtn) pauseBtn.onclick = togglePauseGame;
+
+  const exitGamesBtn = document.getElementById('exitGamesBtn');
+  if (exitGamesBtn) {
+    exitGamesBtn.onclick = (e) => {
+      if (isMatchActive) {
+        e.preventDefault();
+        openExitConfirmModal();
+      }
+    };
+  }
 
   const sndBtn = document.getElementById('soundToggleBtn');
   if (sndBtn) {
@@ -1593,6 +1832,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const rulesBtn = document.getElementById('rulesBtn');
   if (rulesBtn) {
     rulesBtn.onclick = () => {
+      if (isMatchActive) {
+        isPaused = true;
+        updatePauseBtnUI();
+      }
       document.getElementById('rulesModal').classList.remove('hidden');
     };
   }

@@ -145,23 +145,27 @@ body {
   transform: translateY(-2px);
 }
 
-/* Match Status Banner */
+/* Match Status Banner (Fixed height so board never shifts) */
 .match-info-bar {
   position: relative;
   z-index: 10;
   background: #151519;
   border-bottom: 1px solid #202025;
-  padding: 6px 16px;
+  height: 32px;
+  padding: 0 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   font-size: 11px;
+  overflow: hidden;
 }
 
 .mode-badge {
   color: #888;
   font-weight: 700;
   letter-spacing: 1.5px;
+  white-space: nowrap;
 }
 
 .turn-announcement {
@@ -169,6 +173,9 @@ body {
   font-weight: 800;
   letter-spacing: 1.5px;
   text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .room-pill {
@@ -215,20 +222,23 @@ body {
   justify-content: space-between;
   width: 100%;
   max-width: 540px;
+  height: 60px;
   gap: 8px;
+  flex-shrink: 0;
 }
 
-/* Individual Player Pod */
+/* Individual Player Pod (Locked height so board never shifts) */
 .player-pod {
   background: var(--panel-bg);
   border: 2px solid var(--border-subtle);
   border-radius: 12px;
   padding: 6px 10px;
+  height: 58px;
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 155px;
-  transition: all 0.25s ease;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
   position: relative;
 }
 
@@ -238,9 +248,48 @@ body {
   background: rgba(213, 173, 101, 0.08);
 }
 
+/* Non-participating color: clearly shows INACTIVE PLAYER */
 .player-pod.disabled {
-  opacity: 0.25;
+  opacity: 0.48;
   pointer-events: none;
+}
+
+.player-pod.disabled .dice-box {
+  opacity: 0.4;
+  visibility: visible;
+  pointer-events: none;
+}
+
+.player-pod.disabled .p-status {
+  color: #999;
+}
+
+/* Active players: keep rolling area transparent, visible ONLY on their turn */
+.player-pod:not(.disabled):not(.active-turn) .dice-box {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.player-pod.active-turn .dice-box {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.player-pod.finished-pod {
+  border-color: rgba(213, 173, 101, 0.5);
+  background: rgba(213, 173, 101, 0.05);
+}
+
+.player-pod.finished-pod .dice-box {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.player-pod.finished-pod .p-status {
+  color: var(--gold);
 }
 
 .avatar-ring {
@@ -385,28 +434,35 @@ body {
   margin: auto;
 }
 
-/* Event Toast */
+/* Dedicated Toast Bar Above Board (Never overlaps center of board or shifts layout) */
+.board-toast-bar {
+  width: 100%;
+  max-width: 540px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
 .event-toast {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
   font-size: 11px;
   font-weight: 800;
   background: rgba(213, 173, 101, 0.96);
   color: #111;
-  padding: 4px 14px;
+  padding: 3px 14px;
   border-radius: 20px;
   pointer-events: none;
   opacity: 0;
-  z-index: 50;
-  transition: opacity 0.25s, transform 0.25s;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  transform: translateY(4px);
   white-space: nowrap;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.6);
+  box-shadow: 0 3px 10px rgba(0,0,0,0.45);
 }
 .event-toast.show {
   opacity: 1;
-  transform: translate(-50%, -65%);
+  transform: translateY(0);
 }
 
 .subtle-btn {
@@ -491,7 +547,40 @@ body {
   padding: 6px;
   gap: 6px;
   box-shadow: inset 0 2px 6px rgba(0,0,0,0.25);
+  position: relative;
+  overflow: hidden;
 }
+
+.base-rank-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(12, 12, 14, 0.88);
+  border: 2px solid var(--gold);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 4px;
+  pointer-events: none;
+}
+.base-rank-overlay .rank-pos {
+  font-size: clamp(12px, 3vw, 18px);
+  font-weight: 900;
+  color: var(--gold);
+  line-height: 1.1;
+}
+.base-rank-overlay .rank-sub {
+  font-size: clamp(7px, 1.8vw, 10px);
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #ffffff;
+  margin-top: 2px;
+}
+
+.hidden { display: none !important; }
 
 .base-slot {
   min-width: 0;
@@ -1407,6 +1496,54 @@ body {
   font-weight: 800;
   color: var(--gold);
   margin-bottom: 8px;
+}
+.standings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+  text-align: left;
+}
+.standing-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--panel-light);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.standing-row.rank-1 {
+  border-color: var(--gold);
+  background: rgba(213, 173, 101, 0.12);
+}
+.standing-row.rank-lost {
+  opacity: 0.7;
+  border-color: rgba(229, 57, 53, 0.35);
+}
+.standing-player {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #fff;
+}
+.standing-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid #fff;
+  flex-shrink: 0;
+}
+.standing-rank {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  color: var(--gold);
+}
+.standing-row.rank-lost .standing-rank {
+  color: #ff6f60;
 }
 .victory-actions {
   display: flex;

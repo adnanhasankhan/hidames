@@ -23,7 +23,7 @@
   <!-- Header Navigation -->
   <header class="ludo-header">
     <div class="header-left">
-      <a href="exploregames.html" class="back-btn" title="Back to Games">
+      <a href="exploregames.html" id="exitGamesBtn" class="back-btn" title="Back to Games">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>
         <span>Games</span>
       </a>
@@ -35,6 +35,7 @@
     </div>
 
     <div class="header-right">
+      <button id="pauseToggleBtn" class="icon-btn" title="Pause / Play Game">⏸</button>
       <button id="rulesBtn" class="icon-btn" title="Game Rules & Guide">📜</button>
       <button id="soundToggleBtn" class="icon-btn" title="Toggle Sound">🔊</button>
       <button id="restartBtn" class="icon-btn" title="New Game / Mode">🔄</button>
@@ -78,9 +79,6 @@
         </div>
       </div>
 
-      <!-- Live Center Event Toast (Safe, Knockout, Extra Turn, 3 Sixes) -->
-      <div class="event-toast" id="eventToast"></div>
-
       <!-- GREEN PLAYER POD (Top-Right) -->
       <div class="player-pod" id="pod-green" data-color="green">
         <div class="dice-box" id="dice-green" title="Roll Dice">
@@ -101,6 +99,11 @@
           <div class="turn-pulse-ring"></div>
         </div>
       </div>
+    </div>
+
+    <!-- Dedicated Toast Slot Above Ludo Board (Never overlaps board or shifts layout) -->
+    <div class="board-toast-bar">
+      <div class="event-toast" id="eventToast"></div>
     </div>
 
     <!-- Center Ludo Board (15x15 CSS Grid with Centered Logo) -->
@@ -317,6 +320,11 @@
         </div>
       </div>
 
+      <!-- Continue Current Game Button (Visible when a match is already active) -->
+      <div id="continueMatchWrapper" class="hidden mt-2">
+        <button class="action-btn-secondary w-full" onclick="continueCurrentGame()">▶ CONTINUE CURRENT GAME</button>
+      </div>
+
     </div>
   </div>
 
@@ -458,7 +466,42 @@
         </div>
       </div>
 
-      <button class="action-btn-gold w-full mt-4" onclick="closeRulesModal()">CLOSE RULES</button>
+      <button class="action-btn-gold w-full mt-4" onclick="closeRulesModal()">▶ CONTINUE GAME</button>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL 5B: PAUSE GAME OVERLAY
+       ========================================================================= -->
+  <div class="modal-overlay hidden" id="pauseModal">
+    <div class="modal-card">
+      <div class="modal-brand">
+        <div class="logo">HID<span>AMES</span></div>
+        <h2>GAME PAUSED</h2>
+        <p>Take a break — your board and tokens are saved right here.</p>
+      </div>
+      <div class="victory-actions">
+        <button class="action-btn-gold" onclick="resumeGame()">▶ CONTINUE GAME</button>
+        <button class="action-btn-secondary" onclick="openSetupModal()">CHANGE MODE / NEW GAME</button>
+        <a href="exploregames.html" class="action-btn-subtle">EXIT TO GAMES</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL 5C: EXIT CONFIRMATION (PREVENT ACCIDENTAL MID-GAME EXIT)
+       ========================================================================= -->
+  <div class="modal-overlay hidden" id="exitConfirmModal">
+    <div class="modal-card">
+      <div class="modal-brand">
+        <div class="logo">HID<span>AMES</span></div>
+        <h2>LEAVE MATCH?</h2>
+        <p>A game is currently in progress. Leaving now will end your current match.</p>
+      </div>
+      <div class="victory-actions">
+        <button class="action-btn-gold" onclick="closeExitConfirmModal()">▶ CONTINUE GAME</button>
+        <a href="exploregames.html" class="action-btn-secondary" onclick="isMatchActive = false;">LEAVE TO GAMES</a>
+      </div>
     </div>
   </div>
 
@@ -471,6 +514,7 @@
       <h2 id="winnerText">CHAMPION!</h2>
       <div class="winner-badge" id="winnerBadge"></div>
       <p id="winnerSub">Congratulations on dominating the Hidames board!</p>
+      <div class="standings-list" id="standingsList"></div>
       
       <div class="victory-actions">
         <button class="action-btn-gold" onclick="restartWithSameSettings()">PLAY AGAIN</button>
