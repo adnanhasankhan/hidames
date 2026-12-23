@@ -225,9 +225,16 @@ function switchSetupTab(tab) {
       document.getElementById('rosterTitleLabel').textContent = 'Player Roster & Color Selection:';
     }
 
-    // Default criss-cross for 2 players
+    // Default criss-cross for 2 players without duplicate inactive colors
     if (currentConfig.format === '2') {
-      currentConfig.players[1].color = CRISS_CROSS_PAIRS[currentConfig.players[0].color];
+      const p0 = currentConfig.players[0].color;
+      const p1 = CRISS_CROSS_PAIRS[p0];
+      currentConfig.players[1].color = p1;
+      const remaining = ALL_COLORS.filter(c => c !== p0 && c !== p1);
+      if (currentConfig.players[2]) currentConfig.players[2].color = remaining[0];
+      if (currentConfig.players[3]) currentConfig.players[3].color = remaining[1];
+    } else {
+      normalizeUniqueColors();
     }
 
     renderRosterGrid();
@@ -238,9 +245,16 @@ function setMatchFormat(fmt) {
   currentConfig.format = fmt;
   document.querySelectorAll('.chip-btn').forEach(b => b.classList.toggle('active', b.dataset.format === fmt));
 
-  // If 2 players, enforce criss-cross diagonal colors
+  // If 2 players, enforce criss-cross diagonal colors without duplicates
   if (fmt === '2') {
-    currentConfig.players[1].color = CRISS_CROSS_PAIRS[currentConfig.players[0].color];
+    const p0 = currentConfig.players[0].color;
+    const p1 = CRISS_CROSS_PAIRS[p0];
+    currentConfig.players[1].color = p1;
+    const remaining = ALL_COLORS.filter(c => c !== p0 && c !== p1);
+    if (currentConfig.players[2]) currentConfig.players[2].color = remaining[0];
+    if (currentConfig.players[3]) currentConfig.players[3].color = remaining[1];
+  } else {
+    normalizeUniqueColors();
   }
 
   renderRosterGrid();
@@ -289,6 +303,26 @@ function updatePlayerName(idx, val) {
   if (idx === 0) localStorage.setItem('hidames_player_name', currentConfig.players[0].name);
 }
 
+// Returns only the active player entries for the current match format
+function getActiveRoster() {
+  let count = 4;
+  if (currentConfig.format === '2') count = 2;
+  else if (currentConfig.format === '3' || currentConfig.format === '1v2') count = 3;
+  return currentConfig.players.slice(0, count);
+}
+
+// Keep all 4 config slots assigned to unique colors to avoid stale duplicates
+function normalizeUniqueColors() {
+  const used = new Set();
+  currentConfig.players.forEach(p => {
+    if (used.has(p.color)) {
+      const free = ALL_COLORS.find(c => !used.has(c));
+      if (free) p.color = free;
+    }
+    used.add(p.color);
+  });
+}
+
 // User selects color in any mode
 function selectPlayerColor(idx, newColor) {
   currentConfig.players[idx].color = newColor;
@@ -296,14 +330,21 @@ function selectPlayerColor(idx, newColor) {
   if (currentConfig.format === '2') {
     // Automatically pair opponent with Criss-Cross opposite color!
     const otherIdx = idx === 0 ? 1 : 0;
-    currentConfig.players[otherIdx].color = CRISS_CROSS_PAIRS[newColor];
+    const oppColor = CRISS_CROSS_PAIRS[newColor];
+    currentConfig.players[otherIdx].color = oppColor;
+
+    // Assign the two remaining unused colors to inactive slots 2 & 3
+    const remaining = ALL_COLORS.filter(c => c !== newColor && c !== oppColor);
+    if (currentConfig.players[2]) currentConfig.players[2].color = remaining[0];
+    if (currentConfig.players[3]) currentConfig.players[3].color = remaining[1];
   } else {
-    // If color is taken, swap with the other player
+    // If color is taken, swap cleanly with the other player
     const otherIdx = currentConfig.players.findIndex((p, i) => i !== idx && p.color === newColor);
     if (otherIdx !== -1) {
-      const remainingColor = ALL_COLORS.find(c => !currentConfig.players.slice(0, 4).some(p => p.color === c));
+      const remainingColor = ALL_COLORS.find(c => !currentConfig.players.some((p, i) => i !== otherIdx && p.color === c));
       currentConfig.players[otherIdx].color = remainingColor || 'yellow';
     }
+    normalizeUniqueColors();
   }
 
   renderRosterGrid();
@@ -500,15 +541,18 @@ function buildBoard() {
     }
   });
 
-  // Centered HIDAMES Gold Logo
+  // Centered HIDAMES Gold Logo + dedicated per-color finish zones
   board.insertAdjacentHTML('beforeend', `
     <div class="center-goal">
       <div class="center-triangle-red"></div>
       <div class="center-triangle-green"></div>
       <div class="center-triangle-yellow"></div>
       <div class="center-triangle-blue"></div>
+      <div class="finish-zone finish-zone-red" id="finish-red"></div>
+      <div class="finish-zone finish-zone-green" id="finish-green"></div>
+      <div class="finish-zone finish-zone-yellow" id="finish-yellow"></div>
+      <div class="finish-zone finish-zone-blue" id="finish-blue"></div>
       <div class="center-trophy">
-        <div class="crown-icon">👑</div>
         <div class="trophy-brand">HID<span>AMES</span></div>
       </div>
     </div>
@@ -742,8 +786,10 @@ function canTokenMovePath(token, roll) {
 
 function isTeammate(colorA, colorB) {
   if (colorA === colorB) return true;
-  const pA = currentConfig.players.find(p => p.color === colorA);
-  const pB = currentConfig.players.find(p => p.color === colorB);
+  if (!currentConfig.format.includes('v')) return false;
+  const roster = getActiveRoster();
+  const pA = roster.find(p => p.color === colorA);
+  const pB = roster.find(p => p.color === colorB);
   if (!pA || !pB) return false;
   return pA.team === pB.team;
 }
@@ -816,16 +862,11 @@ async function moveToken(token, isRemote = false, remoteData = null) {
 
   renderAllTokens();
 
-  if (checkVictory(token.color)) {
-    isMoving = false;
-    return;
-  }
-
   const earnedBonus = (roll === 6 && consecutiveSixes < 3) || !!capturedTokenInfo || broughtHome;
   const nextPlayerIdx = (currentTurnIdx + 1) % activePlayers.length;
   const nextTurnColor = earnedBonus ? token.color : activePlayers[nextPlayerIdx];
 
-  // Broadcast Authoritative Synchronized Outcome to Remote Peers
+  // Broadcast Authoritative Synchronized Outcome BEFORE victory check so opponent sees the winning move
   if (currentConfig.mode === 'online' && !isRemote) {
     onlineEngine.broadcast({
       type: 'TOKEN_MOVED_SYNC',
@@ -837,6 +878,11 @@ async function moveToken(token, isRemote = false, remoteData = null) {
       bonusRoll: earnedBonus,
       nextTurnColor: nextTurnColor
     });
+  }
+
+  if (checkVictory(token.color)) {
+    isMoving = false;
+    return;
   }
 
   isMoving = false;
@@ -865,16 +911,19 @@ async function moveToken(token, isRemote = false, remoteData = null) {
 }
 
 function checkVictory(activeColor) {
-  const activeCfg = currentConfig.players.find(p => p.color === activeColor);
+  const roster = getActiveRoster();
+  const activeCfg = roster.find(p => p.color === activeColor);
   if (!activeCfg) return false;
 
-  const teamMembers = currentConfig.players.filter(p => p.team === activeCfg.team && activePlayers.includes(p.color));
-  const teamFinished = teamMembers.every(m => tokens[m.color].every(t => t.stepCount === 56));
+  const isTeam = currentConfig.format.includes('v');
+  const teamMembers = isTeam
+    ? roster.filter(p => p.team === activeCfg.team && activePlayers.includes(p.color))
+    : [activeCfg];
+  const won = teamMembers.every(m => tokens[m.color] && tokens[m.color].every(t => t.stepCount === 56));
 
-  if (teamFinished) {
+  if (won) {
     sounds.win();
     isMatchActive = false;
-    const isTeam = currentConfig.format.includes('v');
     const winnerModal = document.getElementById('winnerModal');
     const winnerText = document.getElementById('winnerText');
     const winnerBadge = document.getElementById('winnerBadge');
@@ -882,6 +931,7 @@ function checkVictory(activeColor) {
     if (isTeam) {
       winnerText.textContent = `TEAM ${activeCfg.team} VICTORY!`;
       winnerBadge.textContent = teamMembers.map(m => m.name).join(' & ');
+      winnerBadge.style.color = 'var(--gold)';
     } else {
       winnerText.textContent = `${activeCfg.name.toUpperCase()} WINS!`;
       winnerBadge.textContent = `${activeColor.toUpperCase()} CHAMPION`;
@@ -960,12 +1010,12 @@ function renderAllTokens() {
         const coord = HOME_RUNWAYS[tok.color][runwayIdx];
         targetEl = document.querySelector(`.cell[data-r="${coord.r}"][data-c="${coord.c}"]`);
       } else {
-        targetEl = document.querySelector('.center-goal');
+        targetEl = document.getElementById(`finish-${tok.color}`);
       }
 
       if (targetEl) {
-        const key = targetEl.id || `${targetEl.dataset.r}-${targetEl.dataset.c}` || 'center';
-        if (!cellOccupants[key]) cellOccupants[key] = { el: targetEl, items: [] };
+        const key = targetEl.id || `${targetEl.dataset.r}-${targetEl.dataset.c}`;
+        if (!cellOccupants[key]) cellOccupants[key] = { el: targetEl, items: [], isFinish: tok.stepCount === 56 };
         cellOccupants[key].items.push(tok);
       }
     });
@@ -979,7 +1029,7 @@ function renderAllTokens() {
   });
 
   Object.values(cellOccupants).forEach(group => {
-    const isMulti = group.items.length > 1;
+    const isMulti = !group.isFinish && group.items.length > 1;
     group.items.forEach((tok, idx) => {
       const pawn = document.createElement('div');
       pawn.id = `pawn-${tok.color}-${tok.id}`;
@@ -989,13 +1039,15 @@ function renderAllTokens() {
         pawn.classList.add(`stacked-${(idx % 4) + 1}`);
       }
 
-      pawn.onclick = (e) => {
-        e.stopPropagation();
-        if (pawn.classList.contains('can-move') && !isMoving) {
-          if (currentConfig.mode === 'online' && tok.color !== myOnlineColor) return;
-          moveToken(tok);
-        }
-      };
+      if (!group.isFinish) {
+        pawn.onclick = (e) => {
+          e.stopPropagation();
+          if (pawn.classList.contains('can-move') && !isMoving) {
+            if (currentConfig.mode === 'online' && tok.color !== myOnlineColor) return;
+            moveToken(tok);
+          }
+        };
+      }
 
       group.el.appendChild(pawn);
     });
