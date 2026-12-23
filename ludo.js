@@ -77,6 +77,34 @@ class SoundManager {
 
 const sounds = new SoundManager();
 
+// --- 1B. Background Music Controller (ludo-bgm.mp3) ---
+const bgmController = {
+  volume: 0.22,
+  getEl() {
+    return document.getElementById('ludoBgm');
+  },
+  play() {
+    const el = this.getEl();
+    if (!el || !sounds.enabled) return;
+    el.volume = this.volume;
+    el.play().catch(() => {});
+  },
+  pause() {
+    const el = this.getEl();
+    if (el) el.pause();
+  },
+  syncMute() {
+    const el = this.getEl();
+    if (!el) return;
+    el.muted = !sounds.enabled;
+    if (sounds.enabled && isMatchActive && !isPaused) {
+      this.play();
+    } else if (!sounds.enabled) {
+      el.pause();
+    }
+  }
+};
+
 // --- 2. Track & Coordinates Mapping (15x15 CSS Grid) ---
 const TRACK_COORDINATES = [
   /* Red Arm: 0 to 4 */
@@ -406,6 +434,7 @@ function continueCurrentGame() {
 function pauseGame() {
   if (!isMatchActive || isPaused) return;
   isPaused = true;
+  bgmController.pause();
   updatePauseBtnUI();
   document.getElementById('pauseModal').classList.remove('hidden');
 }
@@ -413,6 +442,7 @@ function pauseGame() {
 function resumeGame() {
   if (!isMatchActive) return;
   isPaused = false;
+  bgmController.play();
   updatePauseBtnUI();
   document.getElementById('pauseModal').classList.add('hidden');
 
@@ -481,6 +511,7 @@ function initMatch() {
   isMatchActive = true;
   isPaused = false;
   updatePauseBtnUI();
+  bgmController.play();
   let count = 4;
   if (currentConfig.format === '2') count = 2;
   else if (currentConfig.format === '3' || currentConfig.format === '1v2') count = 3;
@@ -1814,6 +1845,7 @@ document.addEventListener('DOMContentLoaded', () => {
     sndBtn.onclick = () => {
       sounds.enabled = !sounds.enabled;
       sndBtn.textContent = sounds.enabled ? '🔊' : '🔇';
+      bgmController.syncMute();
     };
   }
 
