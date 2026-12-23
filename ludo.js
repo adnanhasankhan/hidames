@@ -79,7 +79,7 @@ const sounds = new SoundManager();
 
 // --- 1B. Background Music Controller (ludo-bgm.mp3) ---
 const bgmController = {
-  volume: 0.45,
+  volume: 1.0,
   getEl() {
     return document.getElementById('ludoBgm');
   },
