@@ -1,16 +1,12 @@
 /* ==========================================================================
-   HIDAMES LUDO KING - COMPLETE ENGINE WITH CRISS-CROSS & RECONNECTION
-   Full Implementation of Specifications:
+   HIDAMES LUDO KING - COMPLETE ENGINE WITH MULTI-PLAYER RANKINGS
    - Criss-Cross Color Pairing (Red <-> Yellow, Green <-> Blue)
+   - Multi-Player Rankings (3+ players non-team): Champion, 2nd, 3rd, Lost
    - Accidental Page Refresh Guard (beforeunload + overscroll-behavior-y)
-   - Online Reconnection to Ongoing Matches (No "Room Full" error on re-entry)
-   - Synchronized Knockouts & Extra Rolls across WebRTC
-   - Dedicated Tab Isolation (Online Rooms vs Local / AI)
-   - Centered HIDAMES Gold Logo on Board Finish Goal
+   - Online Reconnection & Synchronized Outcomes across WebRTC
    - Web Audio API Sound Synthesizer
    ========================================================================== */
 
-// --- 1. Synthesized Web Audio Manager ---
 class SoundManager {
   constructor() {
     this.ctx = null;
@@ -20,6 +16,9 @@ class SoundManager {
   init() {
     if (!this.ctx) {
       this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
     }
   }
 
@@ -47,27 +46,20 @@ class SoundManager {
       this.playTone(190 + Math.random() * 210, 'triangle', 0.05, i * 60, 0.08);
     }
   }
-
-  step() {
-    this.playTone(520, 'sine', 0.07, 0, 0.1);
-  }
-
+  step() { this.playTone(520, 'sine', 0.07, 0, 0.1); }
   unlock() {
     this.playTone(523.25, 'triangle', 0.09, 0, 0.12);
     this.playTone(659.25, 'triangle', 0.12, 90, 0.12);
     this.playTone(783.99, 'triangle', 0.18, 180, 0.15);
   }
-
   capture() {
     this.playTone(140, 'sawtooth', 0.22, 0, 0.2);
     this.playTone(85, 'square', 0.32, 70, 0.2);
   }
-
   cancelTurn() {
     this.playTone(200, 'sawtooth', 0.15, 0, 0.15);
     this.playTone(150, 'sawtooth', 0.25, 120, 0.15);
   }
-
   win() {
     [523, 659, 783, 1046, 1318].forEach((f, idx) => {
       this.playTone(f, 'triangle', 0.3, idx * 130, 0.18);
@@ -77,86 +69,31 @@ class SoundManager {
 
 const sounds = new SoundManager();
 
-// --- 1B. Background Music Controller (ludo-bgm.mp3) ---
-const bgmController = {
-  volume: 1.0,
-  getEl() {
-    return document.getElementById('ludoBgm');
-  },
-  play() {
-    const el = this.getEl();
-    if (!el || !sounds.enabled) return;
-    el.muted = false;
-    el.volume = this.volume;
-    el.play().catch(() => {});
-  },
-  pause() {
-    const el = this.getEl();
-    if (el) el.pause();
-  },
-  syncMute() {
-    const el = this.getEl();
-    if (!el) return;
-    el.muted = !sounds.enabled;
-    if (sounds.enabled && isMatchActive && !isPaused) {
-      this.play();
-    } else if (!sounds.enabled) {
-      el.pause();
-    }
-  }
-};
-
-// --- 2. Track & Coordinates Mapping (15x15 CSS Grid) ---
+// --- Track & Coordinates Mapping (15x15 CSS Grid) ---
 const TRACK_COORDINATES = [
-  /* Red Arm: 0 to 4 */
   {r: 6, c: 1}, {r: 6, c: 2}, {r: 6, c: 3}, {r: 6, c: 4}, {r: 6, c: 5},
-  /* Up Col 6: 5 to 10 */
   {r: 5, c: 6}, {r: 4, c: 6}, {r: 3, c: 6}, {r: 2, c: 6}, {r: 1, c: 6}, {r: 0, c: 6},
-  /* Top Edge: 11, 12 */
   {r: 0, c: 7}, {r: 0, c: 8},
-  /* Down Col 8 (Green Start at 13): 13 to 17 */
   {r: 1, c: 8}, {r: 2, c: 8}, {r: 3, c: 8}, {r: 4, c: 8}, {r: 5, c: 8},
-  /* Green Arm: 18 to 23 */
   {r: 6, c: 9}, {r: 6, c: 10}, {r: 6, c: 11}, {r: 6, c: 12}, {r: 6, c: 13}, {r: 6, c: 14},
-  /* Right Edge: 24, 25 */
   {r: 7, c: 14}, {r: 8, c: 14},
-  /* Left Row 8 (Yellow Start at 26): 26 to 30 */
   {r: 8, c: 13}, {r: 8, c: 12}, {r: 8, c: 11}, {r: 8, c: 10}, {r: 8, c: 9},
-  /* Down Col 8: 31 to 36 */
   {r: 9, c: 8}, {r: 10, c: 8}, {r: 11, c: 8}, {r: 12, c: 8}, {r: 13, c: 8}, {r: 14, c: 8},
-  /* Bottom Edge: 37, 38 */
   {r: 14, c: 7}, {r: 14, c: 6},
-  /* Up Col 6 (Blue Start at 39): 39 to 43 */
   {r: 13, c: 6}, {r: 12, c: 6}, {r: 11, c: 6}, {r: 10, c: 6}, {r: 9, c: 6},
-  /* Left Row 8: 44 to 49 */
   {r: 8, c: 5}, {r: 8, c: 4}, {r: 8, c: 3}, {r: 8, c: 2}, {r: 8, c: 1}, {r: 8, c: 0},
-  /* Left Edge: 50, 51 */
   {r: 7, c: 0}, {r: 6, c: 0}
 ];
 
 const SAFE_INDICES = [0, 8, 13, 21, 26, 34, 39, 47];
 const START_INDEX = { red: 0, green: 13, yellow: 26, blue: 39 };
-
-// Criss-Cross Diagonals (Red <-> Yellow, Green <-> Blue)
-const CRISS_CROSS_PAIRS = {
-  red: 'yellow',
-  yellow: 'red',
-  green: 'blue',
-  blue: 'green'
-};
+const CRISS_CROSS_PAIRS = { red: 'yellow', yellow: 'red', green: 'blue', blue: 'green' };
 
 const HOME_RUNWAYS = {
   red:    [{r: 7, c: 1}, {r: 7, c: 2}, {r: 7, c: 3}, {r: 7, c: 4}, {r: 7, c: 5}],
   green:  [{r: 1, c: 7}, {r: 2, c: 7}, {r: 3, c: 7}, {r: 4, c: 7}, {r: 5, c: 7}],
   yellow: [{r: 7, c: 13}, {r: 7, c: 12}, {r: 7, c: 11}, {r: 7, c: 10}, {r: 7, c: 9}],
   blue:   [{r: 13, c: 7}, {r: 12, c: 7}, {r: 11, c: 7}, {r: 10, c: 7}, {r: 9, c: 7}]
-};
-
-const BASE_SLOTS = {
-  red:    [{r: 1, c: 1}, {r: 1, c: 4}, {r: 4, c: 1}, {r: 4, c: 4}],
-  green:  [{r: 1, c: 10}, {r: 1, c: 13}, {r: 4, c: 10}, {r: 4, c: 13}],
-  yellow: [{r: 10, c: 10}, {r: 10, c: 13}, {r: 13, c: 10}, {r: 13, c: 13}],
-  blue:   [{r: 10, c: 1}, {r: 10, c: 4}, {r: 13, c: 1}, {r: 13, c: 4}]
 };
 
 const DICE_PIPS = {
@@ -170,17 +107,16 @@ const DICE_PIPS = {
 
 const ALL_COLORS = ['red', 'green', 'yellow', 'blue'];
 
-// --- 3. Persistent Client Session ID for Seamless Reconnection ---
+// Persistent Client Session ID for Reconnection
 let mySessionId = localStorage.getItem('hidames_player_session_id');
 if (!mySessionId) {
   mySessionId = 'sess_' + Math.random().toString(36).substring(2, 10);
   localStorage.setItem('hidames_player_session_id', mySessionId);
 }
 
-// Game Configuration & State
 let currentConfig = {
-  mode: 'local', // 'local' | 'ai' | 'online'
-  format: '4',   // '2' | '3' | '4' | '2v2' | '1v2' | '1v3'
+  mode: 'local',
+  format: '4',
   blockadesEnabled: true,
   openingRoundEnabled: true,
   fastMode: false,
@@ -193,9 +129,8 @@ let currentConfig = {
 };
 
 let isMatchActive = false;
-let isPaused = false;
 let activePlayers = [];
-let finishedOrder = []; // Order in which players finish all 4 tokens
+let finishOrder = []; // Colors in finishing order: [1st/Champion, 2nd, 3rd, ...]
 let currentTurnIdx = 0;
 let diceVal = null;
 let hasRolled = false;
@@ -205,12 +140,11 @@ let turnSnapshot = null;
 let tokens = {};
 
 // Online State
-let onlineRole = null;
 let myOnlineColor = 'red';
 let onlineCapacity = 4;
 let hostChosenColor = 'red';
 
-// --- 4. Browser Refresh Guard (Prevents accidental reload & mobile pull-to-refresh) ---
+// Browser Refresh Guard
 window.addEventListener('beforeunload', (e) => {
   if (isMatchActive) {
     e.preventDefault();
@@ -219,10 +153,9 @@ window.addEventListener('beforeunload', (e) => {
   }
 });
 
-// --- 5. Setup Modal Logic & Criss-Cross Color Selection ---
+// --- Setup Modal ---
 function switchSetupTab(tab) {
   currentConfig.mode = tab;
-
   document.querySelectorAll('.tab-group .tab-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.tab === tab);
   });
@@ -233,7 +166,6 @@ function switchSetupTab(tab) {
   if (tab === 'online') {
     localWrapper.style.display = 'none';
     onlineSection.style.display = 'block';
-
     const savedName = localStorage.getItem('hidames_player_name') || 'Player ' + Math.floor(100 + Math.random() * 900);
     document.getElementById('onlineNicknameInput').value = savedName;
   } else {
@@ -256,14 +188,8 @@ function switchSetupTab(tab) {
       document.getElementById('rosterTitleLabel').textContent = 'Player Roster & Color Selection:';
     }
 
-    // Default criss-cross for 2 players without duplicate inactive colors
     if (currentConfig.format === '2') {
-      const p0 = currentConfig.players[0].color;
-      const p1 = CRISS_CROSS_PAIRS[p0];
-      currentConfig.players[1].color = p1;
-      const remaining = ALL_COLORS.filter(c => c !== p0 && c !== p1);
-      if (currentConfig.players[2]) currentConfig.players[2].color = remaining[0];
-      if (currentConfig.players[3]) currentConfig.players[3].color = remaining[1];
+      pairCrissCrossColors();
     } else {
       normalizeUniqueColors();
     }
@@ -272,18 +198,21 @@ function switchSetupTab(tab) {
   }
 }
 
+function pairCrissCrossColors() {
+  const p0 = currentConfig.players[0].color;
+  const p1 = CRISS_CROSS_PAIRS[p0];
+  currentConfig.players[1].color = p1;
+  const remaining = ALL_COLORS.filter(c => c !== p0 && c !== p1);
+  if (currentConfig.players[2]) currentConfig.players[2].color = remaining[0];
+  if (currentConfig.players[3]) currentConfig.players[3].color = remaining[1];
+}
+
 function setMatchFormat(fmt) {
   currentConfig.format = fmt;
   document.querySelectorAll('.chip-btn').forEach(b => b.classList.toggle('active', b.dataset.format === fmt));
 
-  // If 2 players, enforce criss-cross diagonal colors without duplicates
   if (fmt === '2') {
-    const p0 = currentConfig.players[0].color;
-    const p1 = CRISS_CROSS_PAIRS[p0];
-    currentConfig.players[1].color = p1;
-    const remaining = ALL_COLORS.filter(c => c !== p0 && c !== p1);
-    if (currentConfig.players[2]) currentConfig.players[2].color = remaining[0];
-    if (currentConfig.players[3]) currentConfig.players[3].color = remaining[1];
+    pairCrissCrossColors();
   } else {
     normalizeUniqueColors();
   }
@@ -295,12 +224,8 @@ function renderRosterGrid() {
   const container = document.getElementById('rosterGrid');
   container.innerHTML = '';
 
-  let count = 4;
-  if (currentConfig.format === '2') count = 2;
-  else if (currentConfig.format === '3' || currentConfig.format === '1v2') count = 3;
-
-  for (let i = 0; i < count; i++) {
-    const p = currentConfig.players[i];
+  const roster = getActiveRoster();
+  roster.forEach((p, i) => {
     let teamLabel = '';
     if (currentConfig.format === '2v2') {
       teamLabel = `<span class="team-tag">(Team ${i % 2 === 0 ? '1' : '2'})</span>`;
@@ -315,8 +240,8 @@ function renderRosterGrid() {
       ${teamLabel}
       <div class="roster-color-picker">
         ${ALL_COLORS.map(c => `
-          <div class="color-dot-opt ${p.color === c ? 'selected' : ''}" 
-               style="background: var(--${c})" 
+          <div class="color-dot-opt ${p.color === c ? 'selected' : ''}"
+               style="background: var(--${c})"
                title="${c}"
                onclick="selectPlayerColor(${i}, '${c}')"></div>
         `).join('')}
@@ -326,7 +251,7 @@ function renderRosterGrid() {
       </button>
     `;
     container.appendChild(row);
-  }
+  });
 }
 
 function updatePlayerName(idx, val) {
@@ -334,7 +259,6 @@ function updatePlayerName(idx, val) {
   if (idx === 0) localStorage.setItem('hidames_player_name', currentConfig.players[0].name);
 }
 
-// Returns only the active player entries for the current match format
 function getActiveRoster() {
   let count = 4;
   if (currentConfig.format === '2') count = 2;
@@ -342,7 +266,6 @@ function getActiveRoster() {
   return currentConfig.players.slice(0, count);
 }
 
-// Keep all 4 config slots assigned to unique colors to avoid stale duplicates
 function normalizeUniqueColors() {
   const used = new Set();
   currentConfig.players.forEach(p => {
@@ -354,22 +277,17 @@ function normalizeUniqueColors() {
   });
 }
 
-// User selects color in any mode
 function selectPlayerColor(idx, newColor) {
   currentConfig.players[idx].color = newColor;
 
   if (currentConfig.format === '2') {
-    // Automatically pair opponent with Criss-Cross opposite color!
     const otherIdx = idx === 0 ? 1 : 0;
     const oppColor = CRISS_CROSS_PAIRS[newColor];
     currentConfig.players[otherIdx].color = oppColor;
-
-    // Assign the two remaining unused colors to inactive slots 2 & 3
     const remaining = ALL_COLORS.filter(c => c !== newColor && c !== oppColor);
     if (currentConfig.players[2]) currentConfig.players[2].color = remaining[0];
     if (currentConfig.players[3]) currentConfig.players[3].color = remaining[1];
   } else {
-    // If color is taken, swap cleanly with the other player
     const otherIdx = currentConfig.players.findIndex((p, i) => i !== idx && p.color === newColor);
     if (otherIdx !== -1) {
       const remainingColor = ALL_COLORS.find(c => !currentConfig.players.some((p, i) => i !== otherIdx && p.color === c));
@@ -399,7 +317,7 @@ function togglePlayerAi(idx) {
 function setOnlineCapacity(num) {
   onlineCapacity = num;
   document.querySelectorAll('.capacity-pills .cap-btn').forEach(btn => {
-    btn.classList.toggle('active', parseInt(btn.dataset.cap) === num);
+    btn.classList.toggle('active', parseInt(btn.dataset.cap, 10) === num);
   });
 }
 
@@ -407,98 +325,17 @@ function openSetupModal() {
   document.getElementById('setupModal').classList.remove('hidden');
   document.getElementById('winnerModal').classList.add('hidden');
   document.getElementById('onlineLobbyModal').classList.add('hidden');
-  document.getElementById('pauseModal').classList.add('hidden');
-
-  const continueWrapper = document.getElementById('continueMatchWrapper');
-  if (continueWrapper) {
-    continueWrapper.classList.toggle('hidden', !isMatchActive);
-  }
-
-  if (isMatchActive) {
-    isPaused = true;
-    updatePauseBtnUI();
-  }
-
-  switchSetupTab(currentConfig.mode || 'local');
-}
-
-function continueCurrentGame() {
-  document.getElementById('setupModal').classList.add('hidden');
-  document.getElementById('pauseModal').classList.add('hidden');
-  document.getElementById('rulesModal').classList.add('hidden');
-  document.getElementById('exitConfirmModal').classList.add('hidden');
-  if (isMatchActive && isPaused) {
-    resumeGame();
-  }
-}
-
-function pauseGame() {
-  if (!isMatchActive || isPaused) return;
-  isPaused = true;
-  bgmController.pause();
-  updatePauseBtnUI();
-  document.getElementById('pauseModal').classList.remove('hidden');
-}
-
-function resumeGame() {
-  if (!isMatchActive) return;
-  isPaused = false;
-  bgmController.play();
-  updatePauseBtnUI();
-  document.getElementById('pauseModal').classList.add('hidden');
-
-  // Resume AI turn if it was waiting while paused
-  const color = activePlayers[currentTurnIdx];
-  const playerCfg = getActiveRoster().find(p => p.color === color);
-  if (currentConfig.mode !== 'online' && playerCfg && playerCfg.isAi && !hasRolled && !isMoving) {
-    setTimeout(rollDice, currentConfig.fastMode ? 350 : 600);
-  }
-}
-
-function togglePauseGame() {
-  if (!isMatchActive) return;
-  if (isPaused) {
-    resumeGame();
-  } else {
-    pauseGame();
-  }
-}
-
-function updatePauseBtnUI() {
-  const btn = document.getElementById('pauseToggleBtn');
-  if (btn) {
-    btn.textContent = isPaused ? '▶' : '⏸';
-    btn.title = isPaused ? 'Resume Game' : 'Pause Game';
-  }
-}
-
-function openExitConfirmModal() {
-  if (isMatchActive) {
-    isPaused = true;
-    updatePauseBtnUI();
-  }
-  document.getElementById('exitConfirmModal').classList.remove('hidden');
-}
-
-function closeExitConfirmModal() {
-  document.getElementById('exitConfirmModal').classList.add('hidden');
-  if (isMatchActive && isPaused) {
-    resumeGame();
-  }
+  switchSetupTab('local');
 }
 
 function closeRulesModal() {
   document.getElementById('rulesModal').classList.add('hidden');
-  if (isMatchActive && isPaused) {
-    resumeGame();
-  }
 }
 
-// --- 6. Game Initialization ---
+// --- Game Initialization ---
 function confirmMatchSetup() {
   currentConfig.blockadesEnabled = document.getElementById('blockadeToggle').checked;
   currentConfig.openingRoundEnabled = document.getElementById('openingRoundToggle').checked;
-
   document.getElementById('setupModal').classList.add('hidden');
   initMatch();
 }
@@ -510,14 +347,12 @@ function restartWithSameSettings() {
 
 function initMatch() {
   isMatchActive = true;
-  isPaused = false;
-  updatePauseBtnUI();
-  bgmController.play();
-  let count = 4;
-  if (currentConfig.format === '2') count = 2;
-  else if (currentConfig.format === '3' || currentConfig.format === '1v2') count = 3;
+  finishOrder = [];
+  consecutiveSixes = 0;
+  isMoving = false;
+  hasRolled = false;
 
-  const activeRoster = currentConfig.players.slice(0, count);
+  const activeRoster = getActiveRoster();
 
   if (currentConfig.format === '2v2') {
     activeRoster[0].team = 1;
@@ -533,37 +368,13 @@ function initMatch() {
 
   const order = ['red', 'green', 'yellow', 'blue'];
   activePlayers = order.filter(c => activeRoster.some(p => p.color === c));
-  finishedOrder = [];
 
   tokens = {};
   activePlayers.forEach(c => {
-    tokens[c] = [0, 1, 2, 3].map(id => ({
-      id,
-      color: c,
-      stepCount: -1
-    }));
+    tokens[c] = [0, 1, 2, 3].map(id => ({ id, color: c, stepCount: -1 }));
   });
 
-  ALL_COLORS.forEach(c => {
-    const pod = document.getElementById(`pod-${c}`);
-    pod.classList.remove('finished-pod', 'active-turn');
-    const diceLabel = document.querySelector(`#dice-${c} .dice-label`);
-    const cfg = activeRoster.find(p => p.color === c);
-
-    if (cfg) {
-      pod.classList.remove('disabled');
-      document.getElementById(`name-${c}`).textContent = cfg.name;
-      document.getElementById(`team-${c}`).textContent = (currentConfig.format.includes('v') ? `[Team ${cfg.team}]` : '');
-      document.getElementById(`status-${c}`).textContent = cfg.isAi ? 'BOT' : 'WAITING';
-      if (diceLabel) diceLabel.textContent = 'ROLL';
-    } else {
-      pod.classList.add('disabled');
-      document.getElementById(`name-${c}`).textContent = 'INACTIVE';
-      document.getElementById(`team-${c}`).textContent = '';
-      document.getElementById(`status-${c}`).textContent = 'INACTIVE PLAYER';
-      if (diceLabel) diceLabel.textContent = 'INACTIVE';
-    }
-  });
+  syncPlayerPodsUI();
 
   const modeText = currentConfig.mode === 'online' ? 'ONLINE MULTIPLAYER' : currentConfig.mode === 'ai' ? 'VS HIDAMES AI' : 'SAME DEVICE';
   document.getElementById('matchModeBadge').textContent = `${activePlayers.length} PLAYERS • ${modeText}`;
@@ -579,7 +390,32 @@ function initMatch() {
   }
 }
 
-// Opening Dice Round
+function syncPlayerPodsUI() {
+  const activeRoster = getActiveRoster();
+  ALL_COLORS.forEach(c => {
+    const pod = document.getElementById(`pod-${c}`);
+    const cfg = activeRoster.find(p => p.color === c);
+    pod.classList.remove('finished', 'lost', 'active-turn');
+
+    if (cfg && activePlayers.includes(c)) {
+      pod.classList.remove('disabled');
+      document.getElementById(`name-${c}`).textContent = cfg.name;
+      document.getElementById(`team-${c}`).textContent = (currentConfig.format.includes('v') ? `[Team ${cfg.team}]` : '');
+      const rankIdx = finishOrder.indexOf(c);
+      if (rankIdx !== -1) {
+        const meta = getRankMeta(rankIdx, activePlayers.length);
+        pod.classList.add(meta.cssClass === 'rank-lost' ? 'lost' : 'finished');
+        document.getElementById(`status-${c}`).textContent = `${meta.icon} ${meta.label.toUpperCase()}`;
+      } else {
+        document.getElementById(`status-${c}`).textContent = cfg.isAi ? 'BOT' : 'READY';
+      }
+    } else {
+      pod.classList.add('disabled');
+    }
+  });
+}
+
+// --- Opening Dice Round ---
 async function runOpeningDiceRound() {
   const modal = document.getElementById('openingRollModal');
   const container = document.getElementById('openingRollersContainer');
@@ -601,7 +437,7 @@ async function runOpeningDiceRound() {
       card.innerHTML = `
         <span style="font-weight: 800; color: var(--${c})">${c.toUpperCase()}</span>
         <div class="opening-die" id="open-die-${c}">
-          <div class="pip-grid pip-1"><span class="pip"></span></div>
+          <div class="pip-grid"><span class="pip"></span></div>
         </div>
         <span class="open-val" id="open-val-${c}">...</span>
       `;
@@ -644,7 +480,7 @@ async function runOpeningDiceRound() {
   }
 }
 
-// 15x15 Grid Board with Centered Logo
+// --- Board Builder ---
 function buildBoard() {
   const board = document.getElementById('ludoBoard');
   board.querySelectorAll('.cell, .base-quadrant, .center-goal').forEach(e => e.remove());
@@ -663,7 +499,6 @@ function buildBoard() {
     }
   });
 
-  // Centered HIDAMES Gold Logo + dedicated per-color finish zones
   board.insertAdjacentHTML('beforeend', `
     <div class="center-goal">
       <div class="center-triangle-red"></div>
@@ -682,13 +517,9 @@ function buildBoard() {
 
   for (let r = 0; r < 15; r++) {
     for (let c = 0; c < 15; c++) {
-      const inRedBase = (r < 6 && c < 6);
-      const inGreenBase = (r < 6 && c > 8);
-      const inBlueBase = (r > 8 && c < 6);
-      const inYellowBase = (r > 8 && c > 8);
-      const inCenter = (r >= 6 && r <= 8 && c >= 6 && c <= 8);
-
-      if (inRedBase || inGreenBase || inBlueBase || inYellowBase || inCenter) continue;
+      if ((r < 6 && c < 6) || (r < 6 && c > 8) || (r > 8 && c < 6) || (r > 8 && c > 8) || (r >= 6 && r <= 8 && c >= 6 && c <= 8)) {
+        continue;
+      }
 
       const cell = document.createElement('div');
       cell.className = 'cell';
@@ -718,10 +549,31 @@ function buildBoard() {
   }
 }
 
-// --- 7. Turn Flow & Snapshot ---
+// --- Turn & Ranking Helpers ---
+function getRankMeta(rankIdx, totalPlayers) {
+  if (rankIdx === 0) return { label: 'Champion', icon: '👑', cssClass: 'rank-champion' };
+  if (rankIdx === totalPlayers - 1) return { label: 'Lost', icon: '❌', cssClass: 'rank-lost' };
+  if (rankIdx === 1) return { label: '2nd', icon: '🥈', cssClass: 'rank-2nd' };
+  if (rankIdx === 2) return { label: '3rd', icon: '🥉', cssClass: 'rank-3rd' };
+  return { label: `${rankIdx + 1}th`, icon: '🏅', cssClass: '' };
+}
+
+function getNextActiveTurnColor(fromIdx = currentTurnIdx) {
+  const len = activePlayers.length;
+  for (let step = 1; step <= len; step++) {
+    const idx = (fromIdx + step) % len;
+    const candidate = activePlayers[idx];
+    if (!finishOrder.includes(candidate)) {
+      return candidate;
+    }
+  }
+  return activePlayers[fromIdx];
+}
+
 function startTurn(color) {
-  if (finishedOrder.includes(color)) {
-    const nextColor = getNextActiveColor(activePlayers.indexOf(color));
+  if (!isMatchActive) return;
+  if (finishOrder.includes(color)) {
+    const nextColor = getNextActiveTurnColor(activePlayers.indexOf(color));
     currentTurnIdx = activePlayers.indexOf(nextColor);
     color = nextColor;
   }
@@ -729,25 +581,15 @@ function startTurn(color) {
   hasRolled = false;
   diceVal = null;
   clearHighlights();
-
   turnSnapshot = JSON.parse(JSON.stringify(tokens));
 
-  document.querySelectorAll('.player-pod').forEach(p => {
-    p.classList.remove('active-turn');
-    const pColor = p.dataset.color;
-    if (pColor && activePlayers.includes(pColor) && !finishedOrder.includes(pColor)) {
-      const cfg = getActiveRoster().find(pl => pl.color === pColor);
-      const st = document.getElementById(`status-${pColor}`);
-      if (st) st.textContent = (cfg && cfg.isAi) ? 'BOT' : 'WAITING';
-    }
-  });
-
+  document.querySelectorAll('.player-pod').forEach(p => p.classList.remove('active-turn'));
   const activePod = document.getElementById(`pod-${color}`);
   if (activePod) activePod.classList.add('active-turn');
 
   const banner = document.getElementById('turnAnnouncement');
   const playerCfg = getActiveRoster().find(p => p.color === color);
-  
+
   if (currentConfig.mode === 'online') {
     if (color === myOnlineColor) {
       banner.textContent = 'YOUR TURN - ROLL DICE!';
@@ -763,26 +605,25 @@ function startTurn(color) {
 
   document.getElementById(`status-${color}`).textContent = 'ROLLING...';
 
-  if (!isPaused && currentConfig.mode !== 'online' && playerCfg && playerCfg.isAi) {
+  if (currentConfig.mode !== 'online' && playerCfg && playerCfg.isAi) {
     setTimeout(rollDice, currentConfig.fastMode ? 350 : 700);
   }
 }
 
-// Roll Dice Engine
 function rollDice(forcedVal = null) {
-  if (hasRolled || isMoving) return;
-  if (isPaused && forcedVal === null) return;
+  if (!isMatchActive || hasRolled || isMoving) return;
   const color = activePlayers[currentTurnIdx];
-  if (finishedOrder.includes(color)) return;
-  sounds.roll();
-  const diceBox = document.getElementById(`dice-${color}`);
-  const diceFace = document.getElementById(`dice-face-${color}`);
+  if (finishOrder.includes(color)) {
+    nextTurn();
+    return;
+  }
 
+  sounds.roll();
+  const diceFace = document.getElementById(`dice-face-${color}`);
   diceFace.classList.add('rolling');
   hasRolled = true;
 
   const duration = currentConfig.fastMode ? 300 : 550;
-
   setTimeout(() => {
     diceFace.classList.remove('rolling');
     diceVal = forcedVal !== null ? forcedVal : Math.floor(Math.random() * 6) + 1;
@@ -797,12 +638,12 @@ function rollDice(forcedVal = null) {
 }
 
 function renderDicePips(diceElem, val) {
-  let grid = `<div class="pip-grid pip-${val}">`;
+  let grid = '<div class="pip-grid">';
   const activePips = DICE_PIPS[val] || [];
   for (let i = 0; i < 9; i++) {
-    grid += activePips.includes(i) ? `<span class="pip"></span>` : `<div></div>`;
+    grid += activePips.includes(i) ? '<span class="pip"></span>' : '<div></div>';
   }
-  grid += `</div>`;
+  grid += '</div>';
   diceElem.innerHTML = grid;
 }
 
@@ -814,11 +655,9 @@ function handleDiceResult(color, roll) {
     if (consecutiveSixes === 3) {
       showToast('🚫 3 CONSECUTIVE SIXES! TURN CANCELLED!');
       sounds.cancelTurn();
-
       tokens = JSON.parse(JSON.stringify(turnSnapshot));
       renderAllTokens();
       consecutiveSixes = 0;
-
       setTimeout(nextTurn, currentConfig.fastMode ? 400 : 1000);
       return;
     }
@@ -835,14 +674,9 @@ function evaluatePlayerMoves(color, roll) {
 
   playerTokens.forEach(token => {
     if (token.stepCount === -1 && roll === 6) {
-      const startTile = START_INDEX[color];
-      if (!isTileBlockedFor(color, startTile)) {
-        movable.push(token);
-      }
+      if (!isTileBlockedFor(color, START_INDEX[color])) movable.push(token);
     } else if (token.stepCount >= 0 && token.stepCount + roll <= 56) {
-      if (canTokenMovePath(token, roll)) {
-        movable.push(token);
-      }
+      if (canTokenMovePath(token, roll)) movable.push(token);
     }
   });
 
@@ -860,7 +694,7 @@ function evaluatePlayerMoves(color, roll) {
     return;
   }
 
-  const playerCfg = currentConfig.players.find(p => p.color === color);
+  const playerCfg = getActiveRoster().find(p => p.color === color);
   if (currentConfig.mode !== 'online' && playerCfg && playerCfg.isAi) {
     const chosen = pickAiMove(color, movable, roll);
     setTimeout(() => moveToken(chosen), currentConfig.fastMode ? 250 : 500);
@@ -882,7 +716,7 @@ function getActiveBlockades() {
   if (!currentConfig.blockadesEnabled) return {};
   const blockades = {};
 
-  ALL_COLORS.forEach(c => {
+  activePlayers.forEach(c => {
     const tileCounts = {};
     if (tokens[c]) {
       tokens[c].forEach(tok => {
@@ -903,17 +737,15 @@ function getActiveBlockades() {
 }
 
 function isTileBlockedFor(color, tileIdx) {
-  const blockades = getActiveBlockades();
-  const blockerColor = blockades[tileIdx];
+  const blockerColor = getActiveBlockades()[tileIdx];
   if (!blockerColor) return false;
   return !isTeammate(color, blockerColor);
 }
 
 function canTokenMovePath(token, roll) {
   if (!currentConfig.blockadesEnabled) return true;
-  const currentStep = token.stepCount;
   for (let s = 1; s <= roll; s++) {
-    const checkStep = currentStep + s;
+    const checkStep = token.stepCount + s;
     if (checkStep <= 50) {
       const tile = (START_INDEX[token.color] + checkStep) % 52;
       if (isTileBlockedFor(token.color, tile)) return false;
@@ -928,17 +760,16 @@ function isTeammate(colorA, colorB) {
   const roster = getActiveRoster();
   const pA = roster.find(p => p.color === colorA);
   const pB = roster.find(p => p.color === colorB);
-  if (!pA || !pB) return false;
-  return pA.team === pB.team;
+  return !!(pA && pB && pA.team === pB.team);
 }
 
-// --- 8. Step-by-Step Movement, Full Synchronized Knockouts & Bonus Rolls ---
+// --- Movement & Outcome Sync ---
 async function moveToken(token, isRemote = false, remoteData = null) {
-  if (isMoving) return;
+  if (isMoving || !isMatchActive) return;
   isMoving = true;
   clearHighlights();
 
-  const roll = diceVal;
+  const roll = remoteData ? remoteData.roll : diceVal;
   const hopDelay = currentConfig.fastMode ? 90 : 160;
 
   if (token.stepCount === -1) {
@@ -949,7 +780,6 @@ async function moveToken(token, isRemote = false, remoteData = null) {
   } else {
     const startStep = token.stepCount;
     const targetStep = remoteData ? remoteData.targetStep : token.stepCount + roll;
-
     for (let s = startStep + 1; s <= targetStep; s++) {
       token.stepCount = s;
       sounds.step();
@@ -966,11 +796,9 @@ async function moveToken(token, isRemote = false, remoteData = null) {
   }
 
   let capturedTokenInfo = null;
-
   if (!isRemote) {
     if (token.stepCount >= 0 && token.stepCount <= 50) {
       const tileIdx = (START_INDEX[token.color] + token.stepCount) % 52;
-
       if (!SAFE_INDICES.includes(tileIdx)) {
         activePlayers.forEach(c => {
           if (!isTeammate(token.color, c)) {
@@ -1000,18 +828,31 @@ async function moveToken(token, isRemote = false, remoteData = null) {
 
   renderAllTokens();
 
-  const isTeamMode = currentConfig.format.includes('v');
-  const playerAllHome = tokens[token.color] && tokens[token.color].every(t => t.stepCount === 56);
-  const earnedBonus = !playerAllHome && ((roll === 6 && consecutiveSixes < 3) || !!capturedTokenInfo || broughtHome);
-  const nextTurnColor = earnedBonus ? token.color : getNextActiveColor(currentTurnIdx);
+  const justFinishedAll = tokens[token.color].every(t => t.stepCount === 56);
+  const isTeam = currentConfig.format.includes('v');
 
-  // Broadcast Authoritative Synchronized Outcome BEFORE victory check so opponent sees the winning move
+  // If this player just finished in a 3+ player non-team game, do NOT give them a bonus roll
+  const earnedBonus = !(justFinishedAll && !isTeam && activePlayers.length > 2) &&
+    ((roll === 6 && consecutiveSixes < 3) || !!capturedTokenInfo || broughtHome);
+
+  let nextTurnColor = earnedBonus ? token.color : getNextActiveTurnColor(currentTurnIdx);
+  if (justFinishedAll && !isTeam && activePlayers.length > 2 && !finishOrder.includes(token.color)) {
+    const projectedFinish = [...finishOrder, token.color];
+    for (let step = 1; step <= activePlayers.length; step++) {
+      const candidate = activePlayers[(currentTurnIdx + step) % activePlayers.length];
+      if (!projectedFinish.includes(candidate)) {
+        nextTurnColor = candidate;
+        break;
+      }
+    }
+  }
+
   if (currentConfig.mode === 'online' && !isRemote) {
     onlineEngine.broadcast({
       type: 'TOKEN_MOVED_SYNC',
       color: token.color,
       id: token.id,
-      roll: diceVal,
+      roll: roll,
       targetStep: token.stepCount,
       capturedToken: capturedTokenInfo,
       bonusRoll: earnedBonus,
@@ -1019,23 +860,26 @@ async function moveToken(token, isRemote = false, remoteData = null) {
     });
   }
 
-  if (checkVictory(token.color, isTeamMode)) {
-    isMoving = false;
+  const outcome = evaluateFinishAndVictory(token.color);
+  isMoving = false;
+
+  if (outcome === 'match-over') return;
+
+  if (outcome === 'player-finished') {
+    consecutiveSixes = 0;
+    const nextColor = remoteData ? remoteData.nextTurnColor : nextTurnColor;
+    currentTurnIdx = activePlayers.indexOf(nextColor);
+    startTurn(nextColor);
     return;
   }
 
-  isMoving = false;
-
   const isBonus = remoteData ? remoteData.bonusRoll : earnedBonus;
-
   if (isBonus) {
     hasRolled = false;
     diceVal = null;
     showToast('🎉 BONUS ROLL!');
-    const activePod = document.getElementById(`pod-${token.color}`);
-    activePod.classList.add('active-turn');
-
-    const playerCfg = currentConfig.players.find(p => p.color === token.color);
+    document.getElementById(`pod-${token.color}`).classList.add('active-turn');
+    const playerCfg = getActiveRoster().find(p => p.color === token.color);
     if (currentConfig.mode !== 'online' && playerCfg && playerCfg.isAi) {
       setTimeout(rollDice, currentConfig.fastMode ? 350 : 700);
     }
@@ -1049,156 +893,134 @@ async function moveToken(token, isRemote = false, remoteData = null) {
   }
 }
 
-function getRankLabel(rankNum) {
-  if (rankNum === 1) return '🏆 CHAMPION';
-  if (rankNum === 2) return '🥈 2ND PLACE';
-  if (rankNum === 3) return '🥉 3RD PLACE';
-  return `${rankNum}TH PLACE`;
-}
-
-function applyFinishedPodBadge(color, rankNum) {
-  const pod = document.getElementById(`pod-${color}`);
-  const statusEl = document.getElementById(`status-${color}`);
-  if (pod) {
-    pod.classList.remove('active-turn');
-    pod.classList.add('finished-pod');
-  }
-  if (statusEl) statusEl.textContent = getRankLabel(rankNum);
-
-  // Also show rank badge inside the player's own 6x6 base quadrant square
-  const slotCard = document.getElementById(`slots-${color}`);
-  if (slotCard && !slotCard.querySelector('.base-rank-overlay')) {
-    const posText = rankNum === 1 ? '🏆 1ST' : rankNum === 2 ? '🥈 2ND' : '🥉 3RD';
-    const subText = rankNum === 1 ? 'CHAMPION' : `${rankNum}${rankNum === 2 ? 'ND' : 'RD'} PLACE`;
-    const badge = document.createElement('div');
-    badge.className = 'base-rank-overlay';
-    badge.innerHTML = `<span class="rank-pos">${posText}</span><span class="rank-sub">${subText}</span>`;
-    slotCard.appendChild(badge);
-  }
-}
-
-function renderStandings(entries) {
-  const listEl = document.getElementById('standingsList');
-  if (!listEl) return;
-  listEl.innerHTML = entries.map(entry => `
-    <div class="standing-row ${entry.isFirst ? 'rank-1' : ''} ${entry.isLost ? 'rank-lost' : ''}">
-      <div class="standing-player">
-        <span class="standing-dot" style="background: var(--${entry.color})"></span>
-        <span>${entry.name}</span>
-      </div>
-      <span class="standing-rank">${entry.rankLabel}</span>
-    </div>
-  `).join('');
-}
-
-function getNextActiveColor(fromIndex) {
-  for (let offset = 1; offset <= activePlayers.length; offset++) {
-    const idx = (fromIndex + offset) % activePlayers.length;
-    const candidate = activePlayers[idx];
-    if (!finishedOrder.includes(candidate)) {
-      return candidate;
-    }
-  }
-  return activePlayers[fromIndex];
-}
-
-function checkVictory(activeColor, isTeam = currentConfig.format.includes('v')) {
+// Handles both immediate wins (2-player / teams) and multi-player rankings (3+ non-team)
+function evaluateFinishAndVictory(activeColor) {
   const roster = getActiveRoster();
   const activeCfg = roster.find(p => p.color === activeColor);
-  if (!activeCfg) return false;
+  if (!activeCfg) return 'continue';
 
-  // --- Team Mode: First team to get all members' tokens home wins ---
+  const isTeam = currentConfig.format.includes('v');
+
+  // TEAM MODES: Match ends when a team gets all members' tokens home
   if (isTeam) {
     const teamMembers = roster.filter(p => p.team === activeCfg.team && activePlayers.includes(p.color));
-    const teamWon = teamMembers.every(m => tokens[m.color] && tokens[m.color].every(t => t.stepCount === 56));
-    if (!teamWon) return false;
+    const won = teamMembers.every(m => tokens[m.color] && tokens[m.color].every(t => t.stepCount === 56));
+    if (!won) return 'continue';
 
     sounds.win();
     isMatchActive = false;
     const winnerModal = document.getElementById('winnerModal');
-    const winnerText = document.getElementById('winnerText');
-    const winnerBadge = document.getElementById('winnerBadge');
+    document.getElementById('winnerText').textContent = `TEAM ${activeCfg.team} CHAMPION!`;
+    const badge = document.getElementById('winnerBadge');
+    badge.textContent = teamMembers.map(m => m.name).join(' & ');
+    badge.style.color = 'var(--gold)';
+    document.getElementById('winnerSub').textContent = 'Congratulations on conquering the board together!';
 
-    winnerText.textContent = `TEAM ${activeCfg.team} VICTORY!`;
-    winnerBadge.textContent = teamMembers.map(m => m.name).join(' & ');
-    winnerBadge.style.color = 'var(--gold)';
-
-    const losingMembers = roster.filter(p => p.team !== activeCfg.team && activePlayers.includes(p.color));
-    renderStandings([
-      ...teamMembers.map(m => ({ color: m.color, name: m.name, rankLabel: '🏆 CHAMPION', isFirst: true })),
-      ...losingMembers.map(m => ({ color: m.color, name: m.name, rankLabel: '❌ LOST', isLost: true }))
-    ]);
+    const standingsEl = document.getElementById('standingsList');
+    const losingTeamMembers = roster.filter(p => p.team !== activeCfg.team && activePlayers.includes(p.color));
+    standingsEl.innerHTML = [
+      ...teamMembers.map(m => `
+        <div class="standing-row rank-champion">
+          <div class="standing-left">
+            <span class="standing-dot" style="background: var(--${m.color})"></span>
+            <span>${m.name}</span>
+          </div>
+          <span class="standing-label">👑 Champion</span>
+        </div>
+      `),
+      ...losingTeamMembers.map(m => `
+        <div class="standing-row rank-lost">
+          <div class="standing-left">
+            <span class="standing-dot" style="background: var(--${m.color})"></span>
+            <span>${m.name}</span>
+          </div>
+          <span class="standing-label">❌ Lost</span>
+        </div>
+      `)
+    ].join('');
 
     winnerModal.classList.remove('hidden');
-    return true;
+    return 'match-over';
   }
 
-  // --- Individual Mode (2, 3, or 4 Players) ---
-  const playerWon = tokens[activeColor] && tokens[activeColor].every(t => t.stepCount === 56);
-  if (!playerWon) return false;
+  // INDIVIDUAL MODES: Check if activeColor has finished all 4 tokens
+  const playerDone = tokens[activeColor].every(t => t.stepCount === 56);
+  if (!playerDone) return 'continue';
 
-  if (!finishedOrder.includes(activeColor)) {
-    finishedOrder.push(activeColor);
-    const rankNum = finishedOrder.length;
-    applyFinishedPodBadge(activeColor, rankNum);
+  if (!finishOrder.includes(activeColor)) {
+    finishOrder.push(activeColor);
+  }
 
-    const remaining = activePlayers.filter(c => !finishedOrder.includes(c));
+  const totalPlayers = activePlayers.length;
+  const remaining = activePlayers.filter(c => !finishOrder.includes(c));
+  const rankIdx = finishOrder.indexOf(activeColor);
+  const rankMeta = getRankMeta(rankIdx, totalPlayers);
 
-    // If more than 1 player is still left (e.g. 1st in 3P/4P, or 2nd in 4P), continue the match!
-    if (remaining.length > 1) {
-      sounds.win();
-      showToast(`${getRankLabel(rankNum)}: ${activeCfg.name.toUpperCase()}!`);
-      return false;
+  // Update finished player's pod immediately
+  const finishedPod = document.getElementById(`pod-${activeColor}`);
+  if (finishedPod) {
+    finishedPod.classList.remove('active-turn');
+    finishedPod.classList.add('finished');
+    document.getElementById(`status-${activeColor}`).textContent = `${rankMeta.icon} ${rankMeta.label.toUpperCase()}`;
+  }
+
+  // If 2+ players still playing in a 3 or 4 player game, CONTINUE the match!
+  if (remaining.length > 1) {
+    sounds.win();
+    showToast(`${rankMeta.icon} ${activeCfg.name.toUpperCase()} — ${rankMeta.label.toUpperCase()}!`);
+    return 'player-finished';
+  }
+
+  // Match is complete! Add the single last remaining player as Lost.
+  if (remaining.length === 1) {
+    finishOrder.push(remaining[0]);
+    const loserColor = remaining[0];
+    const loserPod = document.getElementById(`pod-${loserColor}`);
+    if (loserPod) {
+      loserPod.classList.remove('active-turn');
+      loserPod.classList.add('lost');
+      document.getElementById(`status-${loserColor}`).textContent = '❌ LOST';
     }
-
-    // Match Complete: 1st = Champion, 2nd = 2nd, 3rd = 3rd, Last Remaining = Lost
-    sounds.win();
-    isMatchActive = false;
-
-    const championColor = finishedOrder[0];
-    const championCfg = roster.find(p => p.color === championColor) || activeCfg;
-
-    const standings = finishedOrder.map((c, idx) => {
-      const p = roster.find(x => x.color === c);
-      return {
-        color: c,
-        name: p ? p.name : c.toUpperCase(),
-        rankLabel: getRankLabel(idx + 1),
-        isFirst: idx === 0
-      };
-    });
-
-    remaining.forEach(c => {
-      const p = roster.find(x => x.color === c);
-      const statusEl = document.getElementById(`status-${c}`);
-      if (statusEl) statusEl.textContent = '❌ LOST';
-      standings.push({
-        color: c,
-        name: p ? p.name : c.toUpperCase(),
-        rankLabel: '❌ LOST',
-        isLost: true
-      });
-    });
-
-    const winnerModal = document.getElementById('winnerModal');
-    const winnerText = document.getElementById('winnerText');
-    const winnerBadge = document.getElementById('winnerBadge');
-
-    winnerText.textContent = `${championCfg.name.toUpperCase()} WINS!`;
-    winnerBadge.textContent = `${championColor.toUpperCase()} CHAMPION`;
-    winnerBadge.style.color = `var(--${championColor})`;
-
-    renderStandings(standings);
-    winnerModal.classList.remove('hidden');
-    return true;
   }
 
-  return false;
+  sounds.win();
+  isMatchActive = false;
+
+  const champColor = finishOrder[0];
+  const champCfg = roster.find(p => p.color === champColor);
+  const loserCfg = roster.find(p => p.color === finishOrder[finishOrder.length - 1]);
+
+  document.getElementById('winnerText').textContent = `${champCfg ? champCfg.name.toUpperCase() : champColor.toUpperCase()} IS CHAMPION!`;
+  const winnerBadge = document.getElementById('winnerBadge');
+  winnerBadge.textContent = `👑 ${champColor.toUpperCase()} CHAMPION`;
+  winnerBadge.style.color = `var(--${champColor})`;
+  document.getElementById('winnerSub').textContent = totalPlayers > 2
+    ? `Match complete! ${loserCfg ? loserCfg.name : 'Last player'} loses the match.`
+    : `Congratulations on dominating the Hidames board!`;
+
+  const standingsEl = document.getElementById('standingsList');
+  standingsEl.innerHTML = finishOrder.map((c, idx) => {
+    const pCfg = roster.find(p => p.color === c);
+    const meta = getRankMeta(idx, totalPlayers);
+    return `
+      <div class="standing-row ${meta.cssClass}">
+        <div class="standing-left">
+          <span class="standing-dot" style="background: var(--${c})"></span>
+          <span>${pCfg ? pCfg.name : c.toUpperCase()}</span>
+        </div>
+        <span class="standing-label">${meta.icon} ${meta.label}</span>
+      </div>
+    `;
+  }).join('');
+
+  document.getElementById('winnerModal').classList.remove('hidden');
+  return 'match-over';
 }
 
 function nextTurn() {
+  if (!isMatchActive) return;
   consecutiveSixes = 0;
-  const nextColor = getNextActiveColor(currentTurnIdx);
+  const nextColor = getNextActiveTurnColor(currentTurnIdx);
   currentTurnIdx = activePlayers.indexOf(nextColor);
   startTurn(nextColor);
 }
@@ -1214,8 +1036,8 @@ function pickAiMove(color, movable, roll) {
         const targetTile = (START_INDEX[color] + targetStep) % 52;
         if (!SAFE_INDICES.includes(targetTile)) {
           for (const c of activePlayers) {
-            if (!isTeammate(color, c)) {
-              const victim = tokens[c].find(opp => opp.stepCount >= 0 && (START_INDEX[opp.color] + opp.stepCount) % 52 === targetTile);
+            if (!isTeammate(color, c) && !finishOrder.includes(c)) {
+              const victim = tokens[c].find(opp => opp.stepCount >= 0 && opp.stepCount <= 50 && (START_INDEX[opp.color] + opp.stepCount) % 52 === targetTile);
               if (victim) return t;
             }
           }
@@ -1240,7 +1062,7 @@ function pickAiMove(color, movable, roll) {
   return movable[0];
 }
 
-// Clean Token DOM Nesting
+// --- Token Rendering ---
 function renderAllTokens() {
   document.querySelectorAll('.pawn').forEach(p => p.remove());
   document.querySelectorAll('.cell.has-blockade').forEach(c => c.classList.remove('has-blockade'));
@@ -1258,8 +1080,7 @@ function renderAllTokens() {
         const coord = TRACK_COORDINATES[trackIdx];
         targetEl = document.querySelector(`.cell[data-r="${coord.r}"][data-c="${coord.c}"]`);
       } else if (tok.stepCount < 56) {
-        const runwayIdx = tok.stepCount - 51;
-        const coord = HOME_RUNWAYS[tok.color][runwayIdx];
+        const coord = HOME_RUNWAYS[tok.color][tok.stepCount - 51];
         targetEl = document.querySelector(`.cell[data-r="${coord.r}"][data-c="${coord.c}"]`);
       } else {
         targetEl = document.getElementById(`finish-${tok.color}`);
@@ -1273,8 +1094,7 @@ function renderAllTokens() {
     });
   });
 
-  const blockades = getActiveBlockades();
-  Object.keys(blockades).forEach(tileIdx => {
+  Object.keys(getActiveBlockades()).forEach(tileIdx => {
     const coord = TRACK_COORDINATES[tileIdx];
     const cell = document.querySelector(`.cell[data-r="${coord.r}"][data-c="${coord.c}"]`);
     if (cell) cell.classList.add('has-blockade');
@@ -1286,22 +1106,17 @@ function renderAllTokens() {
       const pawn = document.createElement('div');
       pawn.id = `pawn-${tok.color}-${tok.id}`;
       pawn.className = `pawn pawn-${tok.color}`;
-
-      if (isMulti) {
-        pawn.classList.add(`stacked-${(idx % 4) + 1}`);
-      }
+      if (isMulti) pawn.classList.add(`stacked-${(idx % 4) + 1}`);
 
       if (!group.isFinish) {
         pawn.onclick = (e) => {
           e.stopPropagation();
-          if (isPaused) return;
           if (pawn.classList.contains('can-move') && !isMoving) {
             if (currentConfig.mode === 'online' && tok.color !== myOnlineColor) return;
             moveToken(tok);
           }
         };
       }
-
       group.el.appendChild(pawn);
     });
   });
@@ -1315,17 +1130,15 @@ function showToast(msg) {
   const toast = document.getElementById('eventToast');
   toast.textContent = msg;
   toast.classList.add('show');
-  setTimeout(() => toast.classList.remove('show'), currentConfig.fastMode ? 1200 : 2000);
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => toast.classList.remove('show'), currentConfig.fastMode ? 1200 : 2100);
 }
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-// ==========================================================================
-// --- 9. HIDAMES ONLINE ENGINE WITH AUTOMATIC RECONNECTION SUPPORT ---
-// ==========================================================================
-
+// --- Online Multiplayer Engine ---
 class HidamesOnlineEngine {
   constructor() {
     this.peer = null;
@@ -1339,144 +1152,99 @@ class HidamesOnlineEngine {
   generateRoomCode() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let code = 'HD';
-    for (let i = 0; i < 4; i++) {
-      code += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
+    for (let i = 0; i < 4; i++) code += chars.charAt(Math.floor(Math.random() * chars.length));
     return code;
   }
 
   getInviteUrl(code) {
-    const base = window.location.origin + window.location.pathname;
-    return `${base}?room=${code}`;
+    return `${window.location.origin}${window.location.pathname}?room=${code}`;
   }
 
   createRoom() {
-    const nameInput = document.getElementById('onlineNicknameInput');
-    const myName = (nameInput.value.trim()) || 'Host';
+    const myName = document.getElementById('onlineNicknameInput').value.trim() || 'Host';
     localStorage.setItem('hidames_player_name', myName);
 
     this.roomCode = this.generateRoomCode();
     this.isHost = true;
-    onlineRole = 'host';
     myOnlineColor = hostChosenColor || 'red';
 
-    const peerId = `hidames-ludo-${this.roomCode}`;
-    this.peer = new Peer(peerId);
+    this.peer = new Peer(`hidames-ludo-${this.roomCode}`);
 
     this.peer.on('open', () => {
       document.getElementById('setupModal').classList.add('hidden');
       document.getElementById('onlineLobbyModal').classList.remove('hidden');
-
       this.lobbyPlayers = [
         { id: 1, name: myName, color: myOnlineColor, isHost: true, status: 'ready', sessionId: mySessionId }
       ];
-
       this.updateLobbyUI();
     });
 
     this.peer.on('connection', (conn) => {
       conn.on('open', () => {
-        conn.on('data', (data) => {
-          this.handleHostReceivedData(conn, data);
-        });
+        conn.on('data', (data) => this.handleHostReceivedData(conn, data));
       });
-
-      conn.on('close', () => {
-        this.handleGuestDisconnected(conn);
-      });
+      conn.on('close', () => this.handleGuestDisconnected(conn));
     });
 
     this.peer.on('error', (err) => {
-      if (err.type === 'unavailable-id') {
-        alert('Room code collision. Please click Create Room again.');
-      } else {
-        alert('Connection notice: ' + err.message);
-      }
+      alert(err.type === 'unavailable-id' ? 'Room code collision. Please click Create Room again.' : 'Connection notice: ' + err.message);
     });
   }
 
   joinWithCode(customCode = null) {
-    const codeInput = document.getElementById('joinRoomCodeInput');
-    const code = (customCode || codeInput.value).trim().toUpperCase();
-
+    const code = (customCode || document.getElementById('joinRoomCodeInput').value).trim().toUpperCase();
     if (!code || code.length < 4) {
       alert('Please enter a valid room code (e.g. HD82K9)');
       return;
     }
-
-    const nameInput = document.getElementById('onlineNicknameInput');
-    const myName = (nameInput.value.trim()) || 'Player ' + Math.floor(100 + Math.random() * 900);
+    const myName = document.getElementById('onlineNicknameInput').value.trim() || 'Player ' + Math.floor(100 + Math.random() * 900);
     localStorage.setItem('hidames_player_name', myName);
-
     this.connectToHost(code, myName);
   }
 
   connectToHost(code, myName) {
     this.roomCode = code;
     this.isHost = false;
-    onlineRole = 'guest';
-
     this.peer = new Peer();
 
     this.peer.on('open', () => {
-      const hostPeerId = `hidames-ludo-${code}`;
-      const conn = this.peer.connect(hostPeerId, { reliable: true });
-
+      const conn = this.peer.connect(`hidames-ludo-${code}`, { reliable: true });
       conn.on('open', () => {
         this.hostConnection = conn;
-        // Send session ID with Join Request to support reconnection
         conn.send({ type: 'JOIN_REQUEST', name: myName, sessionId: mySessionId });
-
         document.getElementById('setupModal').classList.add('hidden');
         document.getElementById('inviteJoinModal').classList.add('hidden');
       });
-
-      conn.on('data', (data) => {
-        this.handleGuestReceivedData(data);
-      });
-
-      conn.on('error', () => {
-        alert('Could not connect to room ' + code + '. Please check the code.');
-      });
-
-      conn.on('close', () => {
-        showToast('🔴 Disconnected from room');
-      });
+      conn.on('data', (data) => this.handleGuestReceivedData(data));
+      conn.on('error', () => alert('Could not connect to room ' + code + '. Please check the code.'));
+      conn.on('close', () => showToast('🔴 Disconnected from room'));
     });
 
-    this.peer.on('error', () => {
-      alert('Room not found or host has closed the room.');
-    });
+    this.peer.on('error', () => alert('Room not found or host has closed the room.'));
   }
 
-  // Host handles joins and reconnections
   handleHostReceivedData(conn, data) {
     if (data.type === 'JOIN_REQUEST') {
-      // 1. Check if this is an existing / reconnecting player by session ID or name!
-      let existingPlayer = this.lobbyPlayers.find(p => p.sessionId === data.sessionId || p.name === data.name);
-
+      const existingPlayer = this.lobbyPlayers.find(p => p.sessionId === data.sessionId || p.name === data.name);
       if (existingPlayer) {
-        // PLAYER RECONNECTED!
         conn._playerColor = existingPlayer.color;
         this.connections = this.connections.filter(c => c._playerColor !== existingPlayer.color);
         this.connections.push(conn);
         existingPlayer.status = 'ready';
 
         if (isMatchActive) {
-          // Reconnect to ongoing match immediately
           conn.send({
             type: 'RECONNECT_MATCH_SYNC',
             color: existingPlayer.color,
             players: currentConfig.players,
-            tokens: tokens,
-            currentTurnIdx: currentTurnIdx,
-            activePlayers: activePlayers,
-            finishedOrder: finishedOrder,
+            tokens,
+            finishOrder,
+            currentTurnIdx,
+            activePlayers,
             roomCode: this.roomCode
           });
           showToast(`🟢 ${existingPlayer.name} RECONNECTED!`);
         } else {
-          // Reconnect in lobby
           conn.send({
             type: 'JOIN_CONFIRMED',
             color: existingPlayer.color,
@@ -1490,21 +1258,15 @@ class HidamesOnlineEngine {
         return;
       }
 
-      // 2. If new player, verify capacity
       if (this.lobbyPlayers.length >= onlineCapacity || isMatchActive) {
         conn.send({ type: 'ROOM_FULL', message: 'Room is already full or match has started!' });
         conn.close();
         return;
       }
 
-      // 3. Assign color: In 2-player mode, assign Criss-Cross opposite!
-      let assignedColor;
-      if (onlineCapacity === 2) {
-        assignedColor = CRISS_CROSS_PAIRS[myOnlineColor];
-      } else {
-        const available = ALL_COLORS.filter(c => !this.lobbyPlayers.some(p => p.color === c));
-        assignedColor = available[0] || 'green';
-      }
+      const assignedColor = onlineCapacity === 2
+        ? CRISS_CROSS_PAIRS[myOnlineColor]
+        : (ALL_COLORS.find(c => !this.lobbyPlayers.some(p => p.color === c)) || 'green');
 
       const newPlayer = {
         id: this.lobbyPlayers.length + 1,
@@ -1512,7 +1274,6 @@ class HidamesOnlineEngine {
         color: assignedColor,
         isHost: false,
         status: 'ready',
-        peerId: conn.peer,
         sessionId: data.sessionId
       };
 
@@ -1546,7 +1307,6 @@ class HidamesOnlineEngine {
     if (disconnectedPlayer) {
       disconnectedPlayer.status = 'disconnected';
       if (!isMatchActive) {
-        // If still in lobby, remove
         this.lobbyPlayers = this.lobbyPlayers.filter(p => p.color !== conn._playerColor);
       } else {
         showToast(`⚠️ ${disconnectedPlayer.name} disconnected (can reconnect anytime)`);
@@ -1571,23 +1331,8 @@ class HidamesOnlineEngine {
       onlineCapacity = data.capacity;
       this.updateLobbyUI();
     } else if (data.type === 'START_MATCH') {
-      document.getElementById('onlineLobbyModal').classList.add('hidden');
-      document.getElementById('onlineRoomPill').classList.remove('hidden');
-      document.getElementById('activeRoomCodeDisplay').textContent = this.roomCode;
-
-      currentConfig.mode = 'online';
-      currentConfig.format = `${data.players.length}`;
-      currentConfig.players = data.players.map((p, idx) => ({
-        id: idx + 1,
-        color: p.color,
-        name: p.name,
-        isAi: false,
-        team: idx + 1
-      }));
-
-      initMatch();
+      this.applyOnlineStart(data.players);
     } else if (data.type === 'RECONNECT_MATCH_SYNC') {
-      // Reconnected directly to active live match!
       myOnlineColor = data.color;
       this.roomCode = data.roomCode;
       document.getElementById('onlineLobbyModal').classList.add('hidden');
@@ -1599,14 +1344,14 @@ class HidamesOnlineEngine {
       currentConfig.format = `${data.players.length}`;
       currentConfig.players = data.players;
       tokens = data.tokens;
+      finishOrder = data.finishOrder || [];
       activePlayers = data.activePlayers;
-      finishedOrder = data.finishedOrder || [];
       currentTurnIdx = data.currentTurnIdx;
       isMatchActive = true;
 
+      syncPlayerPodsUI();
       buildBoard();
       renderAllTokens();
-      finishedOrder.forEach((c, idx) => applyFinishedPodBadge(c, idx + 1));
       startTurn(activePlayers[currentTurnIdx]);
       showToast('🟢 RECONNECTED TO MATCH!');
       sounds.unlock();
@@ -1624,6 +1369,19 @@ class HidamesOnlineEngine {
     }
   }
 
+  applyOnlineStart(players) {
+    document.getElementById('onlineLobbyModal').classList.add('hidden');
+    document.getElementById('onlineRoomPill').classList.remove('hidden');
+    document.getElementById('activeRoomCodeDisplay').textContent = this.roomCode;
+
+    currentConfig.mode = 'online';
+    currentConfig.format = `${players.length}`;
+    currentConfig.players = players.map((p, idx) => ({
+      id: idx + 1, color: p.color, name: p.name, isAi: false, team: idx + 1
+    }));
+    initMatch();
+  }
+
   updateLobbyUI() {
     document.getElementById('lobbyRoomCodeVal').textContent = this.roomCode;
     document.getElementById('lobbyCountDisplay').textContent = `${this.lobbyPlayers.length}/${onlineCapacity}`;
@@ -1631,30 +1389,21 @@ class HidamesOnlineEngine {
     const grid = document.getElementById('lobbySlotsGrid');
     grid.innerHTML = '';
 
-    const colorOrder = ['red', 'green', 'yellow', 'blue'].slice(0, onlineCapacity);
-
-    colorOrder.forEach((color) => {
+    ['red', 'green', 'yellow', 'blue'].slice(0, onlineCapacity).forEach(color => {
       const player = this.lobbyPlayers.find(p => p.color === color);
       const slotCard = document.createElement('div');
-
       if (player) {
         slotCard.className = 'lobby-slot-card occupied';
         slotCard.innerHTML = `
           <div class="slot-left">
-            <div class="slot-avatar" style="background: var(--${color})">
-              ${player.isHost ? '👑' : '👤'}
-            </div>
+            <div class="slot-avatar" style="background: var(--${color})">${player.isHost ? '👑' : '👤'}</div>
             <div class="slot-info">
               <span class="slot-name">${player.name} ${player.color === myOnlineColor ? '(You)' : ''}</span>
-              <span class="slot-meta" style="color: var(--${color})">
-                ${color.toUpperCase()} • ${player.isHost ? '<span class="host-tag">Host</span>' : 'Player'}
-              </span>
+              <span class="slot-meta" style="color: var(--${color})">${color.toUpperCase()} • ${player.isHost ? '<span class="host-tag">Host</span>' : 'Player'}</span>
             </div>
           </div>
           <div class="slot-right">
-            <span class="slot-status-pill ${player.status === 'ready' ? 'ready' : 'waiting'}">
-              ${player.status === 'ready' ? 'Ready' : 'Disconnected'}
-            </span>
+            <span class="slot-status-pill ${player.status === 'ready' ? 'ready' : 'waiting'}">${player.status === 'ready' ? 'Ready' : 'Disconnected'}</span>
             ${(this.isHost && !player.isHost) ? `<button class="slot-kick-btn" onclick="onlineEngine.kickPlayer('${player.color}')" title="Kick Player">✕</button>` : ''}
           </div>
         `;
@@ -1668,9 +1417,7 @@ class HidamesOnlineEngine {
               <span class="slot-meta" style="color: #555">${color.toUpperCase()} • Waiting for player...</span>
             </div>
           </div>
-          <div class="slot-right">
-            <span class="slot-status-pill waiting">Waiting</span>
-          </div>
+          <div class="slot-right"><span class="slot-status-pill waiting">Waiting</span></div>
         `;
       }
       grid.appendChild(slotCard);
@@ -1678,18 +1425,12 @@ class HidamesOnlineEngine {
 
     const startBtn = document.getElementById('lobbyStartGameBtn');
     const statusHint = document.getElementById('lobbyStatusHint');
-
     if (this.isHost) {
       startBtn.style.display = 'block';
-      if (this.lobbyPlayers.length >= 2) {
-        startBtn.disabled = false;
-        startBtn.style.opacity = '1';
-        statusHint.textContent = 'All set! You can start the match.';
-      } else {
-        startBtn.disabled = true;
-        startBtn.style.opacity = '0.5';
-        statusHint.textContent = 'Waiting for friends to join...';
-      }
+      const ready = this.lobbyPlayers.length >= 2;
+      startBtn.disabled = !ready;
+      startBtn.style.opacity = ready ? '1' : '0.5';
+      statusHint.textContent = ready ? 'All set! You can start the match.' : 'Waiting for friends to join...';
     } else {
       startBtn.style.display = 'none';
       statusHint.textContent = 'Waiting for Host to start the game...';
@@ -1697,19 +1438,13 @@ class HidamesOnlineEngine {
   }
 
   broadcastLobbyUpdate() {
-    this.broadcast({
-      type: 'LOBBY_UPDATE',
-      players: this.lobbyPlayers,
-      capacity: onlineCapacity
-    });
+    this.broadcast({ type: 'LOBBY_UPDATE', players: this.lobbyPlayers, capacity: onlineCapacity });
   }
 
   broadcast(message, excludeConn = null) {
     if (this.isHost) {
       this.connections.forEach(conn => {
-        if (conn !== excludeConn && conn.open) {
-          conn.send(message);
-        }
+        if (conn !== excludeConn && conn.open) conn.send(message);
       });
     } else if (this.hostConnection && this.hostConnection.open) {
       this.hostConnection.send(message);
@@ -1718,27 +1453,8 @@ class HidamesOnlineEngine {
 
   hostStartGame() {
     if (!this.isHost || this.lobbyPlayers.length < 2) return;
-
-    this.broadcast({
-      type: 'START_MATCH',
-      players: this.lobbyPlayers
-    });
-
-    document.getElementById('onlineLobbyModal').classList.add('hidden');
-    document.getElementById('onlineRoomPill').classList.remove('hidden');
-    document.getElementById('activeRoomCodeDisplay').textContent = this.roomCode;
-
-    currentConfig.mode = 'online';
-    currentConfig.format = `${this.lobbyPlayers.length}`;
-    currentConfig.players = this.lobbyPlayers.map((p, idx) => ({
-      id: idx + 1,
-      color: p.color,
-      name: p.name,
-      isAi: false,
-      team: idx + 1
-    }));
-
-    initMatch();
+    this.broadcast({ type: 'START_MATCH', players: this.lobbyPlayers });
+    this.applyOnlineStart(this.lobbyPlayers);
   }
 
   kickPlayer(color) {
@@ -1764,28 +1480,21 @@ class HidamesOnlineEngine {
 
   copyInviteLink() {
     if (!this.roomCode) return;
-    const url = this.getInviteUrl(this.roomCode);
-    navigator.clipboard.writeText(url);
+    navigator.clipboard.writeText(this.getInviteUrl(this.roomCode));
     showToast('🔗 INVITATION LINK COPIED!');
   }
 
   shareWhatsApp() {
     if (!this.roomCode) return;
-    const url = this.getInviteUrl(this.roomCode);
-    const msg = `Hey! Join my HIDAMES Ludo game.\n\nRoom Code: ${this.roomCode}\n\nClick the link to join:\n${url}\n\nLet's play together!`;
-    const encoded = encodeURIComponent(msg);
-    window.open(`https://api.whatsapp.com/send?text=${encoded}`, '_blank');
+    const msg = `Hey! Join my HIDAMES Ludo game.\n\nRoom Code: ${this.roomCode}\n\nClick the link to join:\n${this.getInviteUrl(this.roomCode)}\n\nLet's play together!`;
+    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`, '_blank');
   }
 
   checkUrlParams() {
-    const params = new URLSearchParams(window.location.search);
-    const roomParam = params.get('room');
+    const roomParam = new URLSearchParams(window.location.search).get('room');
     if (roomParam) {
-      const code = roomParam.trim().toUpperCase();
-      document.getElementById('inviteDetectedCode').textContent = code;
-      const savedName = localStorage.getItem('hidames_player_name') || 'Guest ' + Math.floor(100 + Math.random() * 900);
-      document.getElementById('inviteNameInput').value = savedName;
-
+      document.getElementById('inviteDetectedCode').textContent = roomParam.trim().toUpperCase();
+      document.getElementById('inviteNameInput').value = localStorage.getItem('hidames_player_name') || 'Guest ' + Math.floor(100 + Math.random() * 900);
       document.getElementById('inviteJoinModal').classList.remove('hidden');
       document.getElementById('setupModal').classList.add('hidden');
     }
@@ -1793,60 +1502,39 @@ class HidamesOnlineEngine {
 
   confirmInviteJoin() {
     const code = document.getElementById('inviteDetectedCode').textContent;
-    const nameInput = document.getElementById('inviteNameInput');
-    const myName = (nameInput.value.trim()) || 'Guest';
+    const myName = document.getElementById('inviteNameInput').value.trim() || 'Guest';
     localStorage.setItem('hidames_player_name', myName);
-
     this.connectToHost(code, myName);
   }
 }
 
 const onlineEngine = new HidamesOnlineEngine();
 
-// --- 10. Startup & Click Listeners ---
+// --- Startup ---
 document.addEventListener('DOMContentLoaded', () => {
-  // Sync default format with active HTML chip (2 Players Criss-Cross)
-  setMatchFormat('2');
+  renderRosterGrid();
 
   ALL_COLORS.forEach(c => {
     const box = document.getElementById(`dice-${c}`);
     if (box) {
       box.onclick = () => {
-        if (isPaused) return;
-        if (activePlayers[currentTurnIdx] === c && !finishedOrder.includes(c)) {
+        if (activePlayers[currentTurnIdx] === c && !finishOrder.includes(c)) {
           if (currentConfig.mode === 'online' && c !== myOnlineColor) {
-            showToast("Wait for your turn!");
+            showToast('Wait for your turn!');
             return;
           }
-
           const playerCfg = getActiveRoster().find(p => p.color === c);
-          if (!playerCfg || !playerCfg.isAi) {
-            rollDice();
-          }
+          if (!playerCfg || !playerCfg.isAi) rollDice();
         }
       };
     }
   });
-
-  const pauseBtn = document.getElementById('pauseToggleBtn');
-  if (pauseBtn) pauseBtn.onclick = togglePauseGame;
-
-  const exitGamesBtn = document.getElementById('exitGamesBtn');
-  if (exitGamesBtn) {
-    exitGamesBtn.onclick = (e) => {
-      if (isMatchActive) {
-        e.preventDefault();
-        openExitConfirmModal();
-      }
-    };
-  }
 
   const sndBtn = document.getElementById('soundToggleBtn');
   if (sndBtn) {
     sndBtn.onclick = () => {
       sounds.enabled = !sounds.enabled;
       sndBtn.textContent = sounds.enabled ? '🔊' : '🔇';
-      bgmController.syncMute();
     };
   }
 
@@ -1863,15 +1551,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (rstBtn) rstBtn.onclick = openSetupModal;
 
   const rulesBtn = document.getElementById('rulesBtn');
-  if (rulesBtn) {
-    rulesBtn.onclick = () => {
-      if (isMatchActive) {
-        isPaused = true;
-        updatePauseBtnUI();
-      }
-      document.getElementById('rulesModal').classList.remove('hidden');
-    };
-  }
+  if (rulesBtn) rulesBtn.onclick = () => document.getElementById('rulesModal').classList.remove('hidden');
 
   const copyHeaderBtn = document.getElementById('copyRoomCodeBtn');
   if (copyHeaderBtn) {
@@ -1881,12 +1561,4 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   onlineEngine.checkUrlParams();
-
-  // Browser autoplay fallback: ensure BGM starts on first tap if match is active
-  document.addEventListener('click', () => {
-    const el = bgmController.getEl();
-    if (el && el.paused && isMatchActive && !isPaused && sounds.enabled) {
-      bgmController.play();
-    }
-  });
 });

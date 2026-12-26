@@ -3,27 +3,22 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <meta name="description" content="HIDAMES Ludo King Edition - Premium browser-based Ludo game with multi-player, teams, AI, and live online rooms.">
+  <meta name="description" content="HIDAMES Ludo King Edition - Premium browser-based Ludo game with multi-player rankings, teams, AI, and live online rooms.">
   <title>Ludo King | HIDAMES</title>
-  
+
   <!-- PeerJS for Instant Serverless WebRTC Online Multiplayer -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  
-  <!-- Supabase JS Client (Optional secondary backend) -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  
-  <!-- Stylesheet -->
+
   <link rel="stylesheet" href="ludo.css">
 </head>
 <body>
 
-  <!-- Ambient Gold Glow Background Effect -->
   <div class="ambient-glow"></div>
 
   <!-- Header Navigation -->
   <header class="ludo-header">
     <div class="header-left">
-      <a href="exploregames.html" id="exitGamesBtn" class="back-btn" title="Back to Games">
+      <a href="exploregames.html" class="back-btn" title="Back to Games">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>
         <span>Games</span>
       </a>
@@ -35,7 +30,6 @@
     </div>
 
     <div class="header-right">
-      <button id="pauseToggleBtn" class="icon-btn" title="Pause / Play Game">⏸</button>
       <button id="rulesBtn" class="icon-btn" title="Game Rules & Guide">📜</button>
       <button id="soundToggleBtn" class="icon-btn" title="Toggle Sound">🔊</button>
       <button id="restartBtn" class="icon-btn" title="New Game / Mode">🔄</button>
@@ -56,12 +50,11 @@
   <!-- Main Game Stage -->
   <main class="game-stage">
 
-    <!-- Top Row Player Pods (Red on Left, Green on Right) -->
+    <!-- Top Row Player Pods -->
     <div class="players-row top-row">
-      <!-- RED PLAYER POD (Top-Left) -->
       <div class="player-pod" id="pod-red" data-color="red">
         <div class="avatar-ring">
-          <div class="avatar-inner red-avatar">🔴</div>
+          <div class="avatar-inner">🔴</div>
           <div class="turn-pulse-ring"></div>
         </div>
         <div class="pod-details">
@@ -73,17 +66,18 @@
         </div>
         <div class="dice-box" id="dice-red" title="Roll Dice">
           <div class="dice" id="dice-face-red">
-            <div class="pip-grid pip-1"><span class="pip"></span></div>
+            <div class="pip-grid"><span class="pip"></span></div>
           </div>
           <span class="dice-label">ROLL</span>
         </div>
       </div>
 
-      <!-- GREEN PLAYER POD (Top-Right) -->
+      <div class="event-toast" id="eventToast"></div>
+
       <div class="player-pod" id="pod-green" data-color="green">
         <div class="dice-box" id="dice-green" title="Roll Dice">
           <div class="dice" id="dice-face-green">
-            <div class="pip-grid pip-1"><span class="pip"></span></div>
+            <div class="pip-grid"><span class="pip"></span></div>
           </div>
           <span class="dice-label">ROLL</span>
         </div>
@@ -95,30 +89,22 @@
           <div class="p-status" id="status-green">WAITING</div>
         </div>
         <div class="avatar-ring">
-          <div class="avatar-inner green-avatar">🟢</div>
+          <div class="avatar-inner">🟢</div>
           <div class="turn-pulse-ring"></div>
         </div>
       </div>
     </div>
 
-    <!-- Dedicated Toast Slot Above Ludo Board (Never overlaps board or shifts layout) -->
-    <div class="board-toast-bar">
-      <div class="event-toast" id="eventToast"></div>
-    </div>
-
-    <!-- Center Ludo Board (15x15 CSS Grid with Centered Logo) -->
+    <!-- Center Ludo Board -->
     <div class="board-wrapper">
-      <div class="ludo-board" id="ludoBoard">
-        <!-- 4 Quadrants, Runways, Stars, and Center Goal with HIDAMES Logo are injected by ludo.js -->
-      </div>
+      <div class="ludo-board" id="ludoBoard"></div>
     </div>
 
-    <!-- Bottom Row Player Pods (Blue on Left, Yellow on Right) -->
+    <!-- Bottom Row Player Pods -->
     <div class="players-row bottom-row">
-      <!-- BLUE PLAYER POD (Bottom-Left) -->
       <div class="player-pod" id="pod-blue" data-color="blue">
         <div class="avatar-ring">
-          <div class="avatar-inner blue-avatar">🔵</div>
+          <div class="avatar-inner">🔵</div>
           <div class="turn-pulse-ring"></div>
         </div>
         <div class="pod-details">
@@ -130,22 +116,20 @@
         </div>
         <div class="dice-box" id="dice-blue" title="Roll Dice">
           <div class="dice" id="dice-face-blue">
-            <div class="pip-grid pip-1"><span class="pip"></span></div>
+            <div class="pip-grid"><span class="pip"></span></div>
           </div>
           <span class="dice-label">ROLL</span>
         </div>
       </div>
 
-      <!-- Quick Control Action Buttons -->
       <div class="stage-footer-actions">
         <button id="fastModeToggle" class="subtle-btn" title="Fast Play Animation">⚡ FAST</button>
       </div>
 
-      <!-- YELLOW PLAYER POD (Bottom-Right) -->
       <div class="player-pod" id="pod-yellow" data-color="yellow">
         <div class="dice-box" id="dice-yellow" title="Roll Dice">
           <div class="dice" id="dice-face-yellow">
-            <div class="pip-grid pip-1"><span class="pip"></span></div>
+            <div class="pip-grid"><span class="pip"></span></div>
           </div>
           <span class="dice-label">ROLL</span>
         </div>
@@ -157,7 +141,7 @@
           <div class="p-status" id="status-yellow">WAITING</div>
         </div>
         <div class="avatar-ring">
-          <div class="avatar-inner yellow-avatar">🟡</div>
+          <div class="avatar-inner">🟡</div>
           <div class="turn-pulse-ring"></div>
         </div>
       </div>
@@ -165,9 +149,7 @@
 
   </main>
 
-  <!-- =========================================================================
-       CREDIT SECTION (SAME DESIGN AS HOMEPAGE)
-       ========================================================================= -->
+  <!-- FOOTER -->
   <footer class="ludo-footer">
     <div class="developer-credit">
       <span>Designed &amp; Developed by</span>
@@ -178,18 +160,7 @@
         class="developer-link"
         aria-label="Visit developer's Instagram profile"
       >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="15"
-          height="15"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
+        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="2" y="2" width="20" height="20" rx="5"/>
           <circle cx="12" cy="12" r="4"/>
           <circle cx="18" cy="6" r="1" fill="currentColor" stroke="none"/>
@@ -197,14 +168,10 @@
         <span>adnannhasankhan</span>
       </a>
     </div>
-    <p class="copyright">
-      © 2026 HIDAMES. All rights reserved.
-    </p>
+    <p class="copyright">© 2026 HIDAMES. All rights reserved.</p>
   </footer>
 
-  <!-- =========================================================================
-       MODAL 1: GAME SETUP & LOBBY (PROPER TAB ISOLATION)
-       ========================================================================= -->
+  <!-- MODAL 1: GAME SETUP & LOBBY -->
   <div class="modal-overlay" id="setupModal">
     <div class="modal-card setup-card">
       <div class="modal-brand">
@@ -213,16 +180,13 @@
         <p>Select game mode, choose players, and roll your dice!</p>
       </div>
 
-      <!-- Mode Selector Tabs -->
       <div class="tab-group">
         <button class="tab-btn active" data-tab="local" onclick="switchSetupTab('local')">Same Device</button>
         <button class="tab-btn" data-tab="ai" onclick="switchSetupTab('ai')">Hidames AI</button>
         <button class="tab-btn" data-tab="online" onclick="switchSetupTab('online')">Online Rooms</button>
       </div>
 
-      <!-- WRAPPER A: LOCAL & AI SETTINGS (ONLY SHOWN FOR LOCAL & AI) -->
       <div id="localSettingsWrapper" style="display: block;">
-        <!-- Format & Teams Selector -->
         <div class="form-section">
           <label class="form-label">Match Format:</label>
           <div class="format-chips" id="formatChips">
@@ -235,15 +199,11 @@
           </div>
         </div>
 
-        <!-- Player Customization Roster -->
         <div class="form-section">
-          <label class="form-label" id="rosterTitleLabel">Player Roster & Color Selection:</label>
-          <div class="roster-grid" id="rosterGrid">
-            <!-- Dynamically populated roster slots for Player 1, 2, 3, 4 -->
-          </div>
+          <label class="form-label" id="rosterTitleLabel">Player Roster &amp; Color Selection:</label>
+          <div class="roster-grid" id="rosterGrid"></div>
         </div>
 
-        <!-- Rules & Settings -->
         <div class="form-section rules-config">
           <label class="checkbox-option">
             <input type="checkbox" id="blockadeToggle" checked>
@@ -255,13 +215,11 @@
           </label>
         </div>
 
-        <!-- Start Button for Local & AI -->
         <div class="modal-footer">
           <button class="action-btn-gold w-full" id="startMatchBtn" onclick="confirmMatchSetup()">START MATCH</button>
         </div>
       </div>
 
-      <!-- WRAPPER B: ONLINE MULTIPLAYER ROOMS (STRICTLY SHOWN IN ONLINE TAB ONLY) -->
       <div id="onlineSection" style="display: none;">
         <div class="online-setup-box">
           <div class="form-section">
@@ -269,14 +227,12 @@
             <input type="text" class="online-nickname-input" id="onlineNicknameInput" placeholder="Enter your player name" maxlength="15">
           </div>
 
-          <!-- Mode Cards: Create Room vs Join Room -->
           <div class="online-choice-grid">
-            <!-- CARD 1: HOST CREATES ROOM -->
             <div class="online-card">
               <div class="online-card-icon">👑</div>
               <h3>Create Private Room</h3>
-              <p>Choose your color & player count. Re-entering code always reconnects!</p>
-              
+              <p>Choose your color &amp; player count. Re-entering code always reconnects!</p>
+
               <div class="online-capacity-selector">
                 <label>Players:</label>
                 <div class="capacity-pills">
@@ -286,7 +242,6 @@
                 </div>
               </div>
 
-              <!-- Host Preferred Color Selection -->
               <div class="online-color-select-row">
                 <label>Your Color:</label>
                 <div class="roster-color-picker">
@@ -300,12 +255,11 @@
               <button class="action-btn-gold w-full mt-2" onclick="onlineEngine.createRoom()">Create Room</button>
             </div>
 
-            <!-- CARD 2: FRIEND JOINS WITH CODE -->
             <div class="online-card">
               <div class="online-card-icon">🔑</div>
               <h3>Join with Room Code</h3>
               <p>Enter the 6-character room code to join or resume an ongoing game.</p>
-              
+
               <div class="join-code-row">
                 <input type="text" id="joinRoomCodeInput" class="room-code-input" placeholder="e.g. HD82K9" maxlength="6">
               </div>
@@ -319,18 +273,10 @@
           </div>
         </div>
       </div>
-
-      <!-- Continue Current Game Button (Visible when a match is already active) -->
-      <div id="continueMatchWrapper" class="hidden mt-2">
-        <button class="action-btn-secondary w-full" onclick="continueCurrentGame()">▶ CONTINUE CURRENT GAME</button>
-      </div>
-
     </div>
   </div>
 
-  <!-- =========================================================================
-       MODAL 2: MULTIPLAYER WAITING LOBBY (ROOM WAITING SCREEN)
-       ========================================================================= -->
+  <!-- MODAL 2: MULTIPLAYER WAITING LOBBY -->
   <div class="modal-overlay hidden" id="onlineLobbyModal">
     <div class="modal-card lobby-card">
       <div class="lobby-header">
@@ -341,7 +287,6 @@
         <p>Share your room code with friends to join the match</p>
       </div>
 
-      <!-- Large Room Code Display & Sharing Bar -->
       <div class="room-invite-box">
         <div class="room-code-display">
           <span class="code-sub">ROOM CODE:</span>
@@ -361,18 +306,14 @@
         </div>
       </div>
 
-      <!-- Joined Players Roster Slots -->
       <div class="lobby-roster">
         <div class="lobby-roster-header">
           <span>Joined Players (<span id="lobbyCountDisplay">1/4</span>)</span>
           <span class="lobby-status-text" id="lobbyStatusHint">Waiting for players to join...</span>
         </div>
-        <div class="lobby-slots-grid" id="lobbySlotsGrid">
-          <!-- Dynamically populated slots -->
-        </div>
+        <div class="lobby-slots-grid" id="lobbySlotsGrid"></div>
       </div>
 
-      <!-- Host vs Guest Controls -->
       <div class="lobby-footer">
         <button class="action-btn-subtle" onclick="onlineEngine.leaveRoom()">Leave Room</button>
         <button class="action-btn-gold" id="lobbyStartGameBtn" onclick="onlineEngine.hostStartGame()">START GAME</button>
@@ -380,9 +321,7 @@
     </div>
   </div>
 
-  <!-- =========================================================================
-       MODAL 3: JOIN VIA INVITATION LINK DIALOG
-       ========================================================================= -->
+  <!-- MODAL 3: JOIN VIA INVITATION LINK -->
   <div class="modal-overlay hidden" id="inviteJoinModal">
     <div class="modal-card invite-card">
       <div class="modal-brand">
@@ -407,17 +346,13 @@
     </div>
   </div>
 
-  <!-- =========================================================================
-       MODAL 4: OPENING DICE ROUND (DETERMINE STARTING PLAYER)
-       ========================================================================= -->
+  <!-- MODAL 4: OPENING DICE ROUND -->
   <div class="modal-overlay hidden" id="openingRollModal">
     <div class="modal-card roll-card">
       <h2>OPENING DICE ROUND</h2>
       <p id="openingRollDesc">Every player rolls once. The highest number takes the first turn!</p>
 
-      <div class="opening-rollers" id="openingRollersContainer">
-        <!-- Rendered dynamically for active players -->
-      </div>
+      <div class="opening-rollers" id="openingRollersContainer"></div>
 
       <div class="opening-result-banner" id="openingResultBanner">
         ROLLING FOR FIRST TURN...
@@ -425,9 +360,7 @@
     </div>
   </div>
 
-  <!-- =========================================================================
-       MODAL 5: GAME RULES & GUIDE
-       ========================================================================= -->
+  <!-- MODAL 5: GAME RULES -->
   <div class="modal-overlay hidden" id="rulesModal">
     <div class="modal-card rules-card">
       <div class="modal-brand">
@@ -445,7 +378,7 @@
           <p>Rolling three consecutive 6s in one turn cancels all movement from that sequence, passing the turn immediately.</p>
         </div>
         <div class="rule-item">
-          <h4>⚔️ Captures & Knockouts</h4>
+          <h4>⚔️ Captures &amp; Knockouts</h4>
           <p>Landing exactly on an opponent's token sends it back to base and awards the capturing player a bonus roll.</p>
         </div>
         <div class="rule-item">
@@ -461,61 +394,29 @@
           <p>Pawns must complete the outer track, enter their home lane, and reach the center goal with an <strong>exact dice roll</strong>.</p>
         </div>
         <div class="rule-item">
+          <h4>🏆 Multi-Player Rankings (3 &amp; 4 Players)</h4>
+          <p>In matches with more than 2 players (individual modes), the 1st player to finish is crowned <strong>Champion</strong>, the 2nd takes <strong>2nd Place</strong>, the 3rd takes <strong>3rd Place</strong>, and the last remaining player <strong>loses the match</strong>.</p>
+        </div>
+        <div class="rule-item">
           <h4>🤝 Team Matches</h4>
           <p>In 2v2 or team modes, teammates cannot capture each other. The first team to get all members' tokens home wins!</p>
         </div>
       </div>
 
-      <button class="action-btn-gold w-full mt-4" onclick="closeRulesModal()">▶ CONTINUE GAME</button>
+      <button class="action-btn-gold w-full mt-4" onclick="closeRulesModal()">CLOSE RULES</button>
     </div>
   </div>
 
-  <!-- =========================================================================
-       MODAL 5B: PAUSE GAME OVERLAY
-       ========================================================================= -->
-  <div class="modal-overlay hidden" id="pauseModal">
-    <div class="modal-card">
-      <div class="modal-brand">
-        <div class="logo">HID<span>AMES</span></div>
-        <h2>GAME PAUSED</h2>
-        <p>Take a break — your board and tokens are saved right here.</p>
-      </div>
-      <div class="victory-actions">
-        <button class="action-btn-gold" onclick="resumeGame()">▶ CONTINUE GAME</button>
-        <button class="action-btn-secondary" onclick="openSetupModal()">CHANGE MODE / NEW GAME</button>
-        <a href="exploregames.html" class="action-btn-subtle">EXIT TO GAMES</a>
-      </div>
-    </div>
-  </div>
-
-  <!-- =========================================================================
-       MODAL 5C: EXIT CONFIRMATION (PREVENT ACCIDENTAL MID-GAME EXIT)
-       ========================================================================= -->
-  <div class="modal-overlay hidden" id="exitConfirmModal">
-    <div class="modal-card">
-      <div class="modal-brand">
-        <div class="logo">HID<span>AMES</span></div>
-        <h2>LEAVE MATCH?</h2>
-        <p>A game is currently in progress. Leaving now will end your current match.</p>
-      </div>
-      <div class="victory-actions">
-        <button class="action-btn-gold" onclick="closeExitConfirmModal()">▶ CONTINUE GAME</button>
-        <a href="exploregames.html" class="action-btn-secondary" onclick="isMatchActive = false;">LEAVE TO GAMES</a>
-      </div>
-    </div>
-  </div>
-
-  <!-- =========================================================================
-       MODAL 6: WINNER VICTORY CELEBRATION
-       ========================================================================= -->
+  <!-- MODAL 6: WINNER & STANDINGS -->
   <div class="modal-overlay hidden" id="winnerModal">
     <div class="modal-card victory-card">
       <div class="trophy-bounce">🏆</div>
       <h2 id="winnerText">CHAMPION!</h2>
       <div class="winner-badge" id="winnerBadge"></div>
       <p id="winnerSub">Congratulations on dominating the Hidames board!</p>
+
       <div class="standings-list" id="standingsList"></div>
-      
+
       <div class="victory-actions">
         <button class="action-btn-gold" onclick="restartWithSameSettings()">PLAY AGAIN</button>
         <button class="action-btn-secondary" onclick="openSetupModal()">CHANGE MODE</button>
@@ -524,10 +425,6 @@
     </div>
   </div>
 
-  <!-- Background Music (Place ludo-bgm.mp3 in the hidames folder) -->
-  <audio id="ludoBgm" src="ludo-bgm.mp3" loop preload="auto"></audio>
-
-  <!-- Game Script -->
   <script src="ludo.js"></script>
 </body>
 </html>

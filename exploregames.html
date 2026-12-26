@@ -1,28 +1,19 @@
-
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <meta name="description" content="Explore the HIDAMES game collection. Play Ludo, discover puzzles and enjoy exciting games.">
-
+    <meta name="description" content="Explore the HIDAMES game collection. Play Ludo, Snakes & Ladders, and infinite Image Puzzles.">
     <meta name="theme-color" content="#080808">
-
     <title>Explore Games - HIDAMES</title>
-
-    <!-- Games Library CSS -->
     <link rel="stylesheet" href="exploregames.css">
-
 </head>
 
 <body>
 
     <!-- NAVIGATION BAR -->
-
     <header class="navbar">
-
         <div class="logo" aria-label="HIDAMES">
             HID<span>AMES</span>
         </div>
@@ -33,41 +24,26 @@
             <a href="index.html#about">About</a>
         </nav>
 
-        <a href="index.html" class="play-btn">
-            Home
-        </a>
-
+        <a href="index.html" class="play-btn">Home</a>
     </header>
-
 
     <main>
 
         <!-- PAGE INTRODUCTION -->
-
         <section class="games-hero">
-
             <p class="tagline">THE HIDAMES COLLECTION</p>
-
-            <h1>
-                Explore <span>Games.</span>
-            </h1>
-
+            <h1>Explore <span>Games.</span></h1>
             <p>
                 Discover your next favourite game.
                 Play, challenge yourself and enjoy!
             </p>
-
         </section>
 
-
         <!-- GAME SEARCH AND LIBRARY -->
-
         <section class="game-library" aria-label="Game library">
 
             <!-- GAME SEARCH -->
-
             <div class="search-box">
-
                 <input
                     type="search"
                     id="gameSearch"
@@ -75,14 +51,10 @@
                     aria-label="Search games"
                     autocomplete="off"
                 >
-
             </div>
 
-
             <!-- CATEGORY FILTERS -->
-
             <div class="category-filters" aria-label="Game categories">
-
                 <button
                     type="button"
                     class="filter-btn active"
@@ -109,110 +81,70 @@
                 >
                     Puzzle Games
                 </button>
-
             </div>
 
-
             <!-- TOP PLAYING GAMES -->
-
             <section class="games-section">
-
                 <div class="section-heading">
-
                     <div>
                         <p class="tagline">POPULAR CHOICES</p>
                         <h2>Top Playing Games</h2>
                     </div>
-
                 </div>
-
 
                 <div class="games-container" id="gamesContainer">
 
-
                     <!-- LUDO -->
-
                     <article class="game-card" data-category="board">
-
                         <div class="game-art ludo-art">
                             <span aria-hidden="true">🎲</span>
                         </div>
 
                         <div class="game-info">
-
                             <h3>Ludo</h3>
-
                             <p>
                                 Roll the dice and race your tokens
                                 to victory.
                             </p>
-
-                            <a href="ludo.html" class="game-btn">
-                                Play Now
-                            </a>
-
+                            <a href="ludo.html" class="game-btn">Play Now</a>
                         </div>
-
                     </article>
 
-
                     <!-- SNAKES AND LADDERS -->
-
                     <article class="game-card" data-category="board">
-
                         <div class="game-art snakes-art">
                             <span aria-hidden="true">🐍</span>
                         </div>
 
                         <div class="game-info">
-
                             <h3>Snakes &amp; Ladders</h3>
-
                             <p>
                                 Climb ladders, avoid snakes
-                                and reach the finish.
+                                and reach 100 with classic rules.
                             </p>
-
-                            <button type="button" class="game-btn" disabled>
-                                Coming Soon
-                            </button>
-
+                            <a href="snakes.html" class="game-btn">Play Now</a>
                         </div>
-
                     </article>
 
-
                     <!-- PUZZLE -->
-
                     <article class="game-card" data-category="puzzle">
-
                         <div class="game-art puzzle-art">
                             <span aria-hidden="true">🧩</span>
                         </div>
 
                         <div class="game-info">
-
                             <h3>Puzzle Games</h3>
-
                             <p>
-                                Test your brain with fun
-                                and challenging puzzles.
+                                Infinite random image puzzles across
+                                Easy, Medium and Hard modes.
                             </p>
-
-                            <button type="button" class="game-btn" disabled>
-                                Coming Soon
-                            </button>
-
+                            <a href="puzzle.html" class="game-btn">Play Now</a>
                         </div>
-
                     </article>
-
 
                 </div>
 
-
                 <!-- NO RESULTS MESSAGE -->
-
                 <p
                     id="noGamesMessage"
                     class="no-games-message"
@@ -222,34 +154,14 @@
                 >
                     No games found. Try another search!
                 </p>
-
-            </section>
-
-
-            <!-- MORE GAMES -->
-
-            <section class="coming-section">
-
-                <p class="tagline">MORE ENTERTAINMENT</p>
-
-                <h2>More Games Coming Soon</h2>
-
-                <p>
-                    We're working on bringing more exciting
-                    games to HIDAMES. Stay tuned!
-                </p>
-
             </section>
 
         </section>
 
     </main>
 
-
     <!-- FOOTER -->
-
     <footer class="footer">
-
         <h2>HID<span>AMES</span></h2>
 
         <p class="footer-tagline">
@@ -257,9 +169,7 @@
         </p>
 
         <div class="developer-credit">
-
             <span>Designed &amp; Developed by</span>
-
             <a
                 href="https://www.instagram.com/adnannhasankhan/"
                 target="_blank"
@@ -267,7 +177,6 @@
                 class="developer-link"
                 aria-label="Visit developer's Instagram profile"
             >
-
                 <svg
                     xmlns="http://www.w3.org/2000/svg"
                     width="17"
@@ -282,24 +191,16 @@
                 >
                     <rect x="2" y="2" width="20" height="20" rx="5"/>
                     <circle cx="12" cy="12" r="4"/>
-                    <circle cx="18" cy="6" r="1"
-                        fill="currentColor" stroke="none"/>
+                    <circle cx="18" cy="6" r="1" fill="currentColor" stroke="none"/>
                 </svg>
-
                 <span>adnannhasankhan</span>
-
             </a>
-
         </div>
 
         <p class="copyright">
             © 2026 HIDAMES. All rights reserved.
         </p>
-
     </footer>
-
-
-    <!-- JAVASCRIPT CONNECTION -->
 
     <script src="exploregames.js"></script>
 

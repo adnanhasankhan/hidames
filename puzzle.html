@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="description" content="HIDAMES Infinite Puzzle Studio - Solve endless random image puzzles across Easy, Medium, and Hard difficulties with zero lag.">
+  <title>Puzzle Games | HIDAMES</title>
+  <link rel="stylesheet" href="puzzle.css">
+</head>
+<body>
+
+  <div class="ambient-glow"></div>
+
+  <!-- Header -->
+  <header class="game-header">
+    <div class="header-left">
+      <a href="exploregames.html" class="back-btn" title="Back to Games">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>
+        <span>Games</span>
+      </a>
+    </div>
+
+    <div class="header-center">
+      <div class="logo">HID<span>AMES</span></div>
+      <div class="game-tag">INFINITE PUZZLES</div>
+    </div>
+
+    <div class="header-right">
+      <button id="rulesBtn" class="icon-btn" title="How to Play">📜</button>
+      <button id="soundToggleBtn" class="icon-btn" title="Toggle Sound">🔊</button>
+      <button id="pauseBtn" class="icon-btn" title="Pause / Play">⏸</button>
+      <button id="setupBtn" class="icon-btn" title="Mode &amp; Theme Setup">🔄</button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="puzzle-stage">
+
+    <!-- Live Stats Strip -->
+    <section class="stats-bar" aria-label="Puzzle statistics">
+      <div class="stat-item">
+        <span class="stat-label">TIME</span>
+        <strong id="timerDisplay">00:00</strong>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">MOVES</span>
+        <strong id="movesDisplay">0</strong>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">PROGRESS</span>
+        <strong id="progressDisplay">0/9</strong>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">BEST</span>
+        <strong id="bestDisplay">—</strong>
+      </div>
+    </section>
+
+    <!-- Progress Bar -->
+    <div class="progress-track" aria-hidden="true">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+
+    <!-- Puzzle Board Container -->
+    <section class="board-container">
+      <div class="board-frame" id="boardFrame">
+        <div class="puzzle-board" id="puzzleBoard" aria-label="Puzzle board"></div>
+
+        <!-- Peek Reference Overlay -->
+        <div class="preview-overlay hidden" id="previewOverlay">
+          <img id="previewImage" alt="Reference solved puzzle preview">
+          <span class="preview-tag">REFERENCE PREVIEW</span>
+        </div>
+
+        <!-- Loading Overlay (for Picsum & Hidames AI) -->
+        <div class="pause-overlay hidden" id="loadingOverlay">
+          <h3 id="loadingText">LOADING PUZZLE...</h3>
+        </div>
+
+        <!-- Pause Overlay -->
+        <div class="pause-overlay hidden" id="pauseOverlay">
+          <h3>PAUSED</h3>
+          <button type="button" class="action-btn-gold" id="resumeBtn">▶ RESUME</button>
+        </div>
+      </div>
+
+      <div class="puzzle-meta">
+        <span id="puzzleThemeLabel">Theme: —</span>
+        <span id="puzzleSeedLabel">Seed: #—</span>
+      </div>
+    </section>
+
+    <!-- Action Toolbar -->
+    <section class="action-toolbar">
+      <button type="button" class="tool-btn primary" id="newRandomBtn">🎲 New Random Puzzle</button>
+      <button type="button" class="tool-btn" id="shuffleBtn">🔀 Reshuffle</button>
+      <button type="button" class="tool-btn" id="peekBtn">👁️ Peek</button>
+      <button type="button" class="tool-btn" id="numbersBtn">🔢 Numbers</button>
+      <label class="tool-btn upload-btn" for="imageUploadInput">
+        📷 Upload Photo
+        <input type="file" id="imageUploadInput" accept="image/*" hidden>
+      </label>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="game-footer">
+    <div class="developer-credit">
+      <span>Designed &amp; Developed by</span>
+      <a
+        href="https://www.instagram.com/adnannhasankhan/"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="developer-link"
+        aria-label="Visit developer's Instagram profile"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2" y="2" width="20" height="20" rx="5"/>
+          <circle cx="12" cy="12" r="4"/>
+          <circle cx="18" cy="6" r="1" fill="currentColor" stroke="none"/>
+        </svg>
+        <span>adnannhasankhan</span>
+      </a>
+    </div>
+    <p class="copyright">© 2026 HIDAMES. All rights reserved.</p>
+  </footer>
+
+  <!-- MODAL 0: PUZZLE SETUP (ASK MODE, DIFFICULTY, SOURCE & THEME SEARCH BEFORE STARTING) -->
+  <div class="modal-overlay" id="puzzleSetupModal">
+    <div class="modal-card setup-modal-card">
+      <div class="modal-brand">
+        <div class="logo">HID<span>AMES</span></div>
+        <h2>PUZZLE STUDIO</h2>
+        <p>Pick your difficulty, image source, and search any theme to play!</p>
+      </div>
+
+      <div class="setup-section">
+        <label class="setup-label">IMAGE SOURCE:</label>
+        <div class="tab-group" id="setupSourceGroup">
+          <button type="button" class="tab-btn active" data-source="picsum">📷 Lorem Picsum</button>
+          <button type="button" class="tab-btn" data-source="ai">🤖 Hidames AI</button>
+        </div>
+      </div>
+
+      <div class="setup-section">
+        <label class="setup-label">DIFFICULTY:</label>
+        <div class="pill-group" id="setupDifficultyGroup">
+          <button type="button" class="pill-btn active" data-size="3">Easy 3×3</button>
+          <button type="button" class="pill-btn" data-size="4">Medium 4×4</button>
+          <button type="button" class="pill-btn" data-size="5">Hard 5×5</button>
+        </div>
+      </div>
+
+      <div class="setup-section">
+        <label class="setup-label">PLAY STYLE:</label>
+        <div class="pill-group" id="setupModeGroup">
+          <button type="button" class="pill-btn active" data-mode="swap">Swap / Drag</button>
+          <button type="button" class="pill-btn" data-mode="slide">Slide</button>
+        </div>
+      </div>
+
+      <div class="setup-section hidden" id="setupPromptSection">
+        <label class="setup-label" id="setupThemeLabel">DESCRIBE YOUR AI IMAGE (PROMPT):</label>
+        <input type="text" id="setupThemeInput" class="setup-theme-input" placeholder="e.g. golden lion in neon cyberpunk city..." maxlength="100">
+        <div class="matched-theme-hint" id="matchedThemePreview">Tip: Type any scene or pick a quick idea below</div>
+        <div class="theme-chips" id="themeSuggestionChips">
+          <button type="button" class="chip-btn" data-prompt="majestic snow mountains at golden sunset">🏔️ Snow Mountains</button>
+          <button type="button" class="chip-btn" data-prompt="glowing cosmic galaxy with ringed planet">🌌 Space Galaxy</button>
+          <button type="button" class="chip-btn" data-prompt="crystal blue ocean waves at sunset">⛵ Ocean Sunset</button>
+          <button type="button" class="chip-btn" data-prompt="futuristic neon cyberpunk city skyline at night">🌆 Neon City</button>
+          <button type="button" class="chip-btn" data-prompt="enchanted green forest with sunlight rays">🌲 Enchanted Forest</button>
+          <button type="button" class="chip-btn" data-prompt="royal golden lion portrait dark luxury background">🦁 Golden Lion</button>
+        </div>
+      </div>
+
+      <button type="button" class="action-btn-gold w-full" id="startPuzzleBtn">START PUZZLE</button>
+      <button type="button" class="action-btn-secondary w-full hidden" id="continuePuzzleBtn" style="margin-top: 8px;">▶ CONTINUE CURRENT PUZZLE</button>
+    </div>
+  </div>
+
+  <!-- MODAL 1: HOW TO PLAY -->
+  <div class="modal-overlay hidden" id="rulesModal">
+    <div class="modal-card">
+      <div class="modal-brand">
+        <h2>HOW TO PLAY</h2>
+        <p>Infinite Random Image Puzzles</p>
+      </div>
+
+      <div class="rules-list">
+        <div class="rule-item">
+          <h4>♾️ Infinite Random Artwork</h4>
+          <p>Every puzzle is procedurally generated on the fly with millions of unique seed combinations — zero repeats, zero broken links, works offline!</p>
+        </div>
+        <div class="rule-item">
+          <h4>📊 Easy, Medium &amp; Hard</h4>
+          <p><strong>Easy</strong> is 3×3 (9 pieces), <strong>Medium</strong> is 4×4 (16 pieces), and <strong>Hard</strong> is 5×5 (25 pieces).</p>
+        </div>
+        <div class="rule-item">
+          <h4>🔄 Swap / Drag Mode</h4>
+          <p>Tap two pieces to swap them, or drag one piece directly onto another. Pieces in the correct position subtly highlight with a gold corner dot.</p>
+        </div>
+        <div class="rule-item">
+          <h4>⬜ Slide Mode</h4>
+          <p>Tap any piece next to the empty space (or use your keyboard arrow keys) to slide it into position. Every board is mathematically guaranteed solvable!</p>
+        </div>
+        <div class="rule-item">
+          <h4>📷 Upload Your Own Photo</h4>
+          <p>Use <strong>Upload Photo</strong> to turn any image on your device into a crisp square puzzle across all difficulties.</p>
+        </div>
+      </div>
+
+      <button type="button" class="action-btn-gold w-full mt-4" id="closeRulesBtn">GOT IT</button>
+    </div>
+  </div>
+
+  <!-- MODAL 2: VICTORY -->
+  <div class="modal-overlay hidden" id="winnerModal">
+    <div class="modal-card victory-card">
+      <div class="trophy-bounce">🏆</div>
+      <h2>PUZZLE SOLVED!</h2>
+      <div class="record-badge hidden" id="newRecordBadge">★ NEW BEST RECORD! ★</div>
+
+      <div class="solved-preview-wrap">
+        <img id="solvedImage" alt="Completed puzzle artwork">
+      </div>
+
+      <div class="victory-stats">
+        <div class="v-stat">
+          <span>TIME</span>
+          <strong id="winTime">00:00</strong>
+        </div>
+        <div class="v-stat">
+          <span>MOVES</span>
+          <strong id="winMoves">0</strong>
+        </div>
+        <div class="v-stat">
+          <span>LEVEL</span>
+          <strong id="winLevel">Easy 3×3</strong>
+        </div>
+      </div>
+      <p class="seed-note" id="winSeedNote">Seed: #—</p>
+
+      <div class="victory-actions">
+        <button type="button" class="action-btn-gold" id="winNextBtn">🎲 NEXT RANDOM PUZZLE</button>
+        <button type="button" class="action-btn-secondary" id="winReplayBtn">🔁 REPLAY THIS IMAGE</button>
+        <a href="exploregames.html" class="action-btn-subtle">BACK TO GAMES</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="puzzle.js"></script>
+</body>
+</html>
