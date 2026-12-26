@@ -1174,8 +1174,9 @@ class HidamesOnlineEngine {
       document.getElementById('setupModal').classList.add('hidden');
       document.getElementById('onlineLobbyModal').classList.remove('hidden');
       this.lobbyPlayers = [
-        { id: 1, name: myName, color: myOnlineColor, isHost: true, status: 'ready', sessionId: mySessionId }
+        { id: 1, name: myName, color: myOnlineColor, isHost: true, status: 'ready', sessionId: mySessionId, peerId: this.peer.id }
       ];
+      if (window.hidamesVoice) window.hidamesVoice.attachPeer(this.peer, myOnlineColor);
       this.updateLobbyUI();
     });
 
@@ -1208,6 +1209,7 @@ class HidamesOnlineEngine {
     this.peer = new Peer();
 
     this.peer.on('open', () => {
+      if (window.hidamesVoice) window.hidamesVoice.attachPeer(this.peer, myOnlineColor);
       const conn = this.peer.connect(`hidames-ludo-${code}`, { reliable: true });
       conn.on('open', () => {
         this.hostConnection = conn;
@@ -1228,6 +1230,7 @@ class HidamesOnlineEngine {
       const existingPlayer = this.lobbyPlayers.find(p => p.sessionId === data.sessionId || p.name === data.name);
       if (existingPlayer) {
         conn._playerColor = existingPlayer.color;
+        existingPlayer.peerId = conn.peer;
         this.connections = this.connections.filter(c => c._playerColor !== existingPlayer.color);
         this.connections.push(conn);
         existingPlayer.status = 'ready';
@@ -1237,12 +1240,14 @@ class HidamesOnlineEngine {
             type: 'RECONNECT_MATCH_SYNC',
             color: existingPlayer.color,
             players: currentConfig.players,
+            lobbyPlayers: this.lobbyPlayers,
             tokens,
             finishOrder,
             currentTurnIdx,
             activePlayers,
             roomCode: this.roomCode
           });
+          this.broadcastLobbyUpdate();
           showToast(`🟢 ${existingPlayer.name} RECONNECTED!`);
         } else {
           conn.send({
@@ -1274,7 +1279,8 @@ class HidamesOnlineEngine {
         color: assignedColor,
         isHost: false,
         status: 'ready',
-        sessionId: data.sessionId
+        sessionId: data.sessionId,
+        peerId: conn.peer
       };
 
       conn._playerColor = assignedColor;
@@ -1343,12 +1349,17 @@ class HidamesOnlineEngine {
       currentConfig.mode = 'online';
       currentConfig.format = `${data.players.length}`;
       currentConfig.players = data.players;
+      if (data.lobbyPlayers) this.lobbyPlayers = data.lobbyPlayers;
       tokens = data.tokens;
       finishOrder = data.finishOrder || [];
       activePlayers = data.activePlayers;
       currentTurnIdx = data.currentTurnIdx;
       isMatchActive = true;
 
+      if (window.hidamesVoice) {
+        window.hidamesVoice.setMyColor(myOnlineColor);
+        window.hidamesVoice.syncPeers(this.lobbyPlayers);
+      }
       syncPlayerPodsUI();
       buildBoard();
       renderAllTokens();
@@ -1383,6 +1394,10 @@ class HidamesOnlineEngine {
   }
 
   updateLobbyUI() {
+    if (window.hidamesVoice) {
+      window.hidamesVoice.setMyColor(myOnlineColor);
+      window.hidamesVoice.syncPeers(this.lobbyPlayers);
+    }
     document.getElementById('lobbyRoomCodeVal').textContent = this.roomCode;
     document.getElementById('lobbyCountDisplay').textContent = `${this.lobbyPlayers.length}/${onlineCapacity}`;
 
@@ -1468,6 +1483,7 @@ class HidamesOnlineEngine {
 
   leaveRoom() {
     isMatchActive = false;
+    if (window.hidamesVoice) window.hidamesVoice.destroy();
     if (this.peer) this.peer.destroy();
     location.reload();
   }

@@ -1,0 +1,181 @@
+/* ==========================================================================
+   HIDAMES PREMIUM VOICE TALK BAR (WEBRTC REALTIME VOICE CHAT)
+   Matches Obsidian (#0c0c0e / #17171b) & Metallic Gold (#d5ad65) Branding
+   ========================================================================== */
+
+.hidames-voice-bar {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(17, 17, 20, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(213, 173, 101, 0.45);
+  border-radius: 999px;
+  padding: 6px 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.8), 0 0 22px rgba(213, 173, 101, 0.18);
+  max-width: calc(100vw - 20px);
+  transition: all 0.25s ease;
+}
+
+.hidames-voice-bar.hidden {
+  display: none !important;
+}
+
+.voice-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #2e2e36;
+  background: #202026;
+  color: #e4e4ea;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.voice-btn:hover {
+  border-color: #d5ad65;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.voice-btn.mic-live {
+  background: linear-gradient(135deg, #d5ad65, #f0ce8e);
+  color: #111111;
+  border-color: #f0ce8e;
+  box-shadow: 0 0 16px rgba(213, 173, 101, 0.45);
+}
+
+.voice-btn.mic-muted {
+  background: rgba(229, 57, 53, 0.16);
+  border-color: rgba(229, 57, 53, 0.55);
+  color: #ff8a80;
+}
+
+.voice-btn.deaf-active {
+  background: rgba(229, 57, 53, 0.16);
+  border-color: rgba(229, 57, 53, 0.55);
+  color: #ff8a80;
+}
+
+.voice-peers {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  max-width: 240px;
+}
+
+.voice-peers::-webkit-scrollbar {
+  display: none;
+}
+
+.voice-peer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #1b1b21;
+  border: 1px solid #2b2b34;
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #b9b9c2;
+  white-space: nowrap;
+  transition: all 0.18s ease;
+}
+
+.voice-peer-chip.speaking {
+  border-color: #d5ad65;
+  color: #ffffff;
+  background: rgba(213, 173, 101, 0.15);
+  box-shadow: 0 0 12px rgba(213, 173, 101, 0.35);
+}
+
+.voice-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.voice-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1.5px;
+  height: 10px;
+}
+
+.voice-eq span {
+  width: 2px;
+  height: 3px;
+  background: #666;
+  border-radius: 2px;
+  transition: height 0.1s ease, background 0.1s ease;
+}
+
+.voice-peer-chip.speaking .voice-eq span {
+  background: #d5ad65;
+  animation: voiceEqDance 0.45s infinite alternate ease-in-out;
+}
+
+.voice-peer-chip.speaking .voice-eq span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.voice-peer-chip.speaking .voice-eq span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes voiceEqDance {
+  0% { height: 3px; }
+  100% { height: 10px; }
+}
+
+/* Corner Player Pod Speaking Glow */
+.player-pod.voice-speaking {
+  box-shadow: 0 0 0 2px #d5ad65, 0 0 20px rgba(213, 173, 101, 0.45) !important;
+}
+
+.player-pod.voice-speaking .avatar-ring::after {
+  content: "🎙️";
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  font-size: 10px;
+  background: #111114;
+  border: 1px solid #d5ad65;
+  border-radius: 50%;
+  width: 17px;
+  height: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (max-width: 520px) {
+  .hidames-voice-bar {
+    bottom: 8px;
+    padding: 5px 9px;
+    gap: 6px;
+  }
+  .voice-btn {
+    font-size: 10px;
+    padding: 6px 9px;
+  }
+  .voice-peers {
+    max-width: 140px;
+  }
+}
