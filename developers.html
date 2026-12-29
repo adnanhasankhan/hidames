@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Publish Your Game on HIDAMES — Developer Portal, Submissions & Dashboard.">
+  <meta name="theme-color" content="#0c0c0e">
+  <title>Developer Portal — HIDAMES</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="stylesheet" href="assets/shared.css">
+  <link rel="stylesheet" href="developers.css">
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="nav-inner">
+      <a href="index.html" class="logo">HID<span>AMES</span></a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="index.html">Home</a>
+        <a href="exploregames.html">Explore Games</a>
+        <a href="index.html#categories">Categories</a>
+        <a href="developers.html" aria-current="page">Developers</a>
+        <a href="about.html">About</a>
+      </nav>
+      <div class="nav-actions">
+        <button type="button" class="btn-outline" id="devAuthBtn">Login</button>
+        <a href="admin.html" class="btn-outline">Admin</a>
+        <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-expanded="false">MENU</button>
+      </div>
+    </div>
+    <div class="mobile-drawer" id="mobileDrawer">
+      <a href="index.html">Home</a>
+      <a href="exploregames.html">Explore Games</a>
+      <a href="developers.html" aria-current="page">Developers</a>
+      <a href="about.html">About</a>
+      <a href="admin.html">Admin Dashboard</a>
+    </div>
+  </header>
+
+  <div class="container dev-shell">
+    <!-- Left Sidebar (Inspired by Reference 2 in HIDAMES Black & Gold) -->
+    <aside class="dev-sidebar" aria-label="Developer navigation">
+      <button type="button" class="side-nav-btn active" data-view="overview" title="Overview">⊞ <span>Overview</span></button>
+      <button type="button" class="side-nav-btn" data-view="submit" title="Submit Game">＋ <span>Submit Game</span></button>
+      <button type="button" class="side-nav-btn" data-view="games" title="My Games">🎮 <span>My Games</span></button>
+      <button type="button" class="side-nav-btn" data-view="profile" title="Developer Profile">👤 <span>Profile</span></button>
+    </aside>
+
+    <!-- Main Dashboard Workspace -->
+    <main class="dev-main">
+      <!-- Intro Banner -->
+      <section class="dev-hero-bar">
+        <div>
+          <p class="section-eyebrow">HIDAMES DEVELOPER PORTAL</p>
+          <h1>Publish Your Game on HIDAMES.</h1>
+          <p class="dev-hero-sub">Reach players around the world. Share your creativity. Grow your audience.</p>
+        </div>
+        <button type="button" class="btn-gold" id="quickSubmitJumpBtn">+ Submit Your Game</button>
+      </section>
+
+      <!-- Backend Configuration Notice -->
+      <div class="backend-notice hidden" id="devBackendNotice">
+        <strong>Backend Configuration Required:</strong> Developer registration, login, ZIP file uploads, and submission tracking require a connected Supabase backend. Configure <code>SUPABASE_URL</code> and <code>SUPABASE_ANON_KEY</code> in <code>js/hidames-config.js</code> and run <code>supabase-schema.sql</code> in your Supabase SQL Editor.
+      </div>
+
+      <!-- VIEW 1: OVERVIEW (KPIs + Games Overview + Right Panel) -->
+      <section class="dev-view" id="view-overview">
+        <div class="dashboard-layout">
+          <div class="dashboard-primary">
+            <div class="kpi-grid">
+              <div class="kpi-card">
+                <span class="kpi-label">Submitted Games</span>
+                <strong class="kpi-val" id="kpiTotal">0</strong>
+                <span class="kpi-note">Total submissions</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">Approved &amp; Live</span>
+                <strong class="kpi-val" id="kpiApproved">0</strong>
+                <span class="kpi-note">Public on HIDAMES</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">Pending Approval</span>
+                <strong class="kpi-val" id="kpiPending">0</strong>
+                <span class="kpi-note">Awaiting admin review</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">Needs Attention</span>
+                <strong class="kpi-val" id="kpiRejected">0</strong>
+                <span class="kpi-note">Rejected or edits requested</span>
+              </div>
+            </div>
+
+            <div class="overview-list-card">
+              <div class="overview-head">
+                <h2>Games Overview</h2>
+                <button type="button" class="btn-outline" id="refreshDevGamesBtn">↻ Refresh</button>
+              </div>
+              <div id="overviewGamesList" class="games-overview-list">
+                <p class="muted-empty">Sign in with your developer account to view your submitted games.</p>
+              </div>
+            </div>
+          </div>
+
+          <aside class="dashboard-aside">
+            <div class="aside-card">
+              <h3>Submission Rules</h3>
+              <ul class="aside-list">
+                <li>Games stay private until reviewed &amp; approved by HIDAMES admins.</li>
+                <li>You retain full ownership of your game &amp; IP.</li>
+                <li>ZIP uploads are scanned and hosted in an isolated sandbox.</li>
+                <li>No malicious scripts, trackers, or unauthorized redirects.</li>
+              </ul>
+            </div>
+            <div class="aside-card">
+              <h3>Submission History</h3>
+              <div id="devHistoryFeed" class="history-feed">
+                <p class="muted-empty">No recent activity.</p>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- VIEW 2: SUBMIT YOUR GAME -->
+      <section class="dev-view hidden" id="view-submit">
+        <div class="submit-card">
+          <h2>Submit Your Game</h2>
+          <p class="submit-sub">Complete all required details. Approved games appear in Explore Games and Community Games.</p>
+
+          <form id="submitGameForm">
+            <div class="submit-grid">
+              <div class="form-field">
+                <label for="subTitle">Game Title *</label>
+                <input type="text" id="subTitle" required maxlength="80" placeholder="e.g. Neon Drift Arena">
+              </div>
+
+              <div class="form-field">
+                <label for="subCategory">Category *</label>
+                <select id="subCategory" required></select>
+              </div>
+            </div>
+
+            <div class="form-field">
+              <label for="subDesc">Game Description *</label>
+              <textarea id="subDesc" rows="3" required maxlength="500" placeholder="Describe gameplay, goals, and features..."></textarea>
+            </div>
+
+            <div class="form-field">
+              <label for="subInstructions">Controls &amp; Instructions *</label>
+              <textarea id="subInstructions" rows="2" required maxlength="300" placeholder="e.g. WASD or Arrow keys to move, Space to jump"></textarea>
+            </div>
+
+            <div class="submit-grid">
+              <div class="form-field">
+                <label for="subThumbFile">Game Thumbnail (PNG/JPG/WebP) *</label>
+                <input type="file" id="subThumbFile" accept="image/png,image/jpeg,image/webp">
+              </div>
+
+              <div class="form-field">
+                <label for="subDevName">Developer / Studio Name *</label>
+                <input type="text" id="subDevName" required maxlength="60" placeholder="Your studio or name">
+              </div>
+            </div>
+
+            <div class="form-field">
+              <label for="subHostingMethod">Hosting Method *</label>
+              <select id="subHostingMethod">
+                <option value="iframe">Approved External HTTPS Game URL</option>
+                <option value="zip">HTML5 Game ZIP Upload (Validated &amp; Isolated)</option>
+              </select>
+            </div>
+
+            <div class="form-field" id="subUrlWrap">
+              <label for="subGameUrl">HTTPS Game Embed URL *</label>
+              <input type="url" id="subGameUrl" placeholder="https://your-cdn.example.com/game/index.html">
+            </div>
+
+            <div class="form-field hidden" id="subZipWrap">
+              <label for="subZipFile">HTML5 Build (.zip, max 25 MB) *</label>
+              <input type="file" id="subZipFile" accept=".zip,application/zip">
+            </div>
+
+            <label class="check-row">
+              <input type="checkbox" id="subMobileCompat">
+              <span>This game is mobile &amp; touch compatible</span>
+            </label>
+
+            <label class="check-row">
+              <input type="checkbox" id="subAgreement" required>
+              <span>I confirm I own the rights to this game, retain full ownership, and grant HIDAMES non-exclusive permission to host and publish it after review.</span>
+            </label>
+
+            <p id="submitStatusMsg" class="submit-status"></p>
+            <button type="submit" class="btn-gold" id="submitGameBtn">Submit for Admin Review</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- VIEW 3: MY GAMES -->
+      <section class="dev-view hidden" id="view-games">
+        <div class="overview-list-card">
+          <div class="overview-head">
+            <h2>All Submitted Games</h2>
+          </div>
+          <div id="allDevGamesList" class="games-overview-list">
+            <p class="muted-empty">Sign in to manage your games.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: DEVELOPER PROFILE / AUTH -->
+      <section class="dev-view hidden" id="view-profile">
+        <div class="submit-card" style="max-width:520px;">
+          <h2>Developer Account</h2>
+          <p class="submit-sub" id="devProfileDesc">Sign in or register a HIDAMES Developer account.</p>
+
+          <div id="devProfileSignedOut">
+            <div class="form-field">
+              <label for="devNameInput">Developer / Studio Name</label>
+              <input type="text" id="devNameInput" placeholder="e.g. PixelForge Studio">
+            </div>
+            <div class="form-field">
+              <label for="devEmailInput">Email</label>
+              <input type="email" id="devEmailInput" placeholder="dev@example.com">
+            </div>
+            <div class="form-field">
+              <label for="devPasswordInput">Password</label>
+              <input type="password" id="devPasswordInput" placeholder="••••••••">
+            </div>
+            <p id="devAuthStatus" class="submit-status"></p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <button type="button" class="btn-gold" id="devSignInBtn">Sign In</button>
+              <button type="button" class="btn-outline" id="devSignUpBtn">Register Developer Account</button>
+            </div>
+          </div>
+
+          <div id="devProfileSignedIn" class="hidden">
+            <p style="font-size:14px;margin-bottom:14px;">Signed in as <strong id="devSignedEmail" style="color:var(--gold);"></strong></p>
+            <button type="button" class="btn-outline" id="devSignOutBtn">Sign Out</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom" style="padding-top:0;">
+        <div class="developer-credit">
+          <span>Designed &amp; Developed by</span>
+          <a href="https://www.instagram.com/adnannhasankhan/" target="_blank" rel="noopener noreferrer" class="developer-link">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="2" width="20" height="20" rx="5"/>
+              <circle cx="12" cy="12" r="4"/>
+              <circle cx="18" cy="6" r="1" fill="currentColor" stroke="none"/>
+            </svg>
+            <span>adnannhasankhan</span>
+          </a>
+        </div>
+        <p class="copyright">© 2026 HIDAMES. All rights reserved.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/hidames-config.js"></script>
+  <script src="js/games-catalog.js"></script>
+  <script src="js/shared-ui.js"></script>
+  <script src="developers.js"></script>
+</body>
+</html>
