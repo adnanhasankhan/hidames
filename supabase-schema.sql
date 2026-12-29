@@ -13,10 +13,12 @@ create table if not exists public.profiles (
 
 alter table public.profiles enable row level security;
 
+drop policy if exists "Users can view own profile" on public.profiles;
 create policy "Users can view own profile"
   on public.profiles for select
   using (auth.uid() = id);
 
+drop policy if exists "Users can update own display_name" on public.profiles;
 create policy "Users can update own display_name"
   on public.profiles for update
   using (auth.uid() = id)
@@ -53,10 +55,12 @@ create table if not exists public.game_categories (
 
 alter table public.game_categories enable row level security;
 
+drop policy if exists "Public can read categories" on public.game_categories;
 create policy "Public can read categories"
   on public.game_categories for select
   using (true);
 
+drop policy if exists "Admins can manage categories" on public.game_categories;
 create policy "Admins can manage categories"
   on public.game_categories for all
   using (
@@ -108,21 +112,25 @@ create table if not exists public.games (
 alter table public.games enable row level security;
 
 -- Public can ONLY read published/approved games
+drop policy if exists "Anyone can view approved games" on public.games;
 create policy "Anyone can view approved games"
   on public.games for select
   using (status = 'approved');
 
 -- Developers can view their own submissions regardless of status
+drop policy if exists "Developers view own submissions" on public.games;
 create policy "Developers view own submissions"
   on public.games for select
   using (auth.uid() = developer_id);
 
 -- Developers can submit new games (forced to pending status)
+drop policy if exists "Authenticated users can submit pending games" on public.games;
 create policy "Authenticated users can submit pending games"
   on public.games for insert
   with check (auth.uid() = developer_id and status = 'pending');
 
 -- Admins have full control over all games
+drop policy if exists "Admins full access to games" on public.games;
 create policy "Admins full access to games"
   on public.games for all
   using (
@@ -141,11 +149,13 @@ insert into storage.buckets (id, name, public)
 values ('game-uploads', 'game-uploads', false)
 on conflict (id) do nothing;
 
+drop policy if exists "Authenticated upload thumbnails" on storage.objects;
 create policy "Authenticated upload thumbnails"
   on storage.objects for insert
   to authenticated
   with check (bucket_id = 'game-thumbnails' and (storage.foldername(name))[1] = auth.uid()::text);
 
+drop policy if exists "Admins manage all thumbnails" on storage.objects;
 create policy "Admins manage all thumbnails"
   on storage.objects for all
   to authenticated
@@ -154,10 +164,12 @@ create policy "Admins manage all thumbnails"
     exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'admin')
   );
 
+drop policy if exists "Public read thumbnails" on storage.objects;
 create policy "Public read thumbnails"
   on storage.objects for select
   using (bucket_id = 'game-thumbnails');
 
+drop policy if exists "Authenticated upload game zips" on storage.objects;
 create policy "Authenticated upload game zips"
   on storage.objects for insert
   to authenticated

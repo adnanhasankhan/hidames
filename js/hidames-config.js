@@ -5,8 +5,8 @@
    ========================================================================== */
 
 window.HIDAMES_CONFIG = {
-  SUPABASE_URL: window.HIDAMES_SUPABASE_URL || '',
-  SUPABASE_ANON_KEY: window.HIDAMES_SUPABASE_ANON_KEY || '',
+  SUPABASE_URL: window.HIDAMES_SUPABASE_URL || 'https://broayzunkvrxxvtasvqq.supabase.co',
+  SUPABASE_ANON_KEY: window.HIDAMES_SUPABASE_ANON_KEY || 'sb_publishable_nvuVJr5hys6oUO01_61enQ_xCdhsBKq',
   GAMEMONETIZE_API: '/api/gamemonetize'
 };
 
