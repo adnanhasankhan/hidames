@@ -158,8 +158,14 @@
 
   function mapCommunityItem(row) {
     const slug = slugifyCategory(row.category);
+    const src = row.source || 'community';
+    const sourceLabel = src === 'gamemonetize'
+      ? 'GameMonetize'
+      : (src === 'hidames' ? 'HIDAMES Original' : (row.developer_name ? `By ${row.developer_name}` : 'Community'));
     return {
-      id: `comm-${row.id}`,
+      id: row.slug || `comm-${row.id}`,
+      dbId: row.id,
+      slug: row.slug || `comm-${row.id}`,
       title: row.title,
       description: row.description || '',
       instructions: row.instructions || '',
@@ -167,14 +173,16 @@
       categorySlug: slug,
       tags: [slug, row.mobile_compatible ? 'casual' : ''].filter(Boolean),
       thumbnail: row.thumbnail_url || svgThumb('#18181f', '#0c0c0e', '🎮', row.title),
-      source: 'community',
-      sourceLabel: row.developer_name ? `By ${row.developer_name}` : 'Community',
+      source: src,
+      sourceLabel,
       hostingMethod: row.hosting_method || 'iframe',
-      embedUrl: row.game_url || '',
+      playUrl: row.hosting_method === 'internal' ? row.game_url : '',
+      embedUrl: row.hosting_method === 'internal' ? '' : (row.game_url || ''),
       status: row.status || 'approved',
       featured: Boolean(row.is_featured),
       isNew: true,
-      popularity: Number(row.plays || 500) + (row.is_popular ? 300 : 0),
+      displayOrder: Number(row.display_order || 0),
+      popularity: Number(row.plays || 500) + (row.is_popular ? 300 : 0) + (row.is_featured ? 150 : 0),
       createdAt: row.created_at || '2026-12-27'
     };
   }
@@ -232,7 +240,8 @@
         this._gmStatus = { configured: false, count: 0, error: 'Feed endpoint unreachable' };
       }
 
-      // 2. Approved Community Games from Supabase
+      // 2. Published/Approved Games from Supabase (Admin-curated, GameMonetize & Community)
+      await window.HIDAMES_AUTH.ensureConfig();
       const sb = window.HIDAMES_AUTH.getClient();
       if (sb) {
         try {
@@ -240,8 +249,9 @@
             .from('games')
             .select('*')
             .eq('status', 'approved')
+            .order('display_order', { ascending: true })
             .order('created_at', { ascending: false })
-            .limit(100);
+            .limit(200);
           if (!error && Array.isArray(data)) {
             this._communityStatus = { configured: true, count: data.length, error: null };
             data.forEach(row => {

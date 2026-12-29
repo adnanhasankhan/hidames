@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0c0c0e">
+  <title>Admin Dashboard — HIDAMES</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+
+  <!-- Auth Gate Loader (shown until admin role is verified server-side via Supabase) -->
+  <div id="adminAuthGate" class="login-shell">
+    <div class="login-card" style="text-align:center;">
+      <div class="logo">HID<span>AMES</span></div>
+      <p style="color:var(--muted);font-size:13px;margin-top:10px;">Verifying administrator session...</p>
+    </div>
+  </div>
+
+  <!-- Protected Admin Workspace -->
+  <div class="admin-layout hidden" id="adminApp">
+    <aside class="admin-sidebar" id="adminSidebar">
+      <div class="sidebar-brand">
+        <a href="index.html" class="logo">HID<span>AMES</span></a>
+        <small>ADMIN CONTROL</small>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Admin navigation">
+        <button type="button" class="nav-item active" data-view="dashboard">⊞ Dashboard</button>
+        <button type="button" class="nav-item" data-view="games">🎮 Manage Games</button>
+        <button type="button" class="nav-item" data-view="gamemonetize">🌐 GameMonetize</button>
+        <button type="button" class="nav-item" data-view="categories">🏷️ Categories</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="admin-user-pill" id="adminUserEmail">admin@hidames</div>
+        <a href="../index.html" class="btn-outline" target="_blank" rel="noopener">↗ View Public Site</a>
+        <button type="button" class="btn-danger" id="adminLogoutBtn">Sign Out</button>
+      </div>
+    </aside>
+
+    <div class="admin-main">
+      <header class="admin-topbar">
+        <div class="topbar-left">
+          <button type="button" class="mobile-nav-toggle" id="mobileNavToggle">☰</button>
+          <h1 id="topbarTitle">Dashboard Overview</h1>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="btn-outline" id="refreshAllBtn">↻ Refresh</button>
+          <button type="button" class="btn-gold" id="openAddGameBtn">+ Add Game</button>
+        </div>
+      </header>
+
+      <main class="admin-content">
+
+        <!-- VIEW 1: DASHBOARD OVERVIEW -->
+        <section class="admin-view" id="view-dashboard">
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <span class="kpi-label">Total Games</span>
+              <strong class="kpi-num" id="statTotal">0</strong>
+              <span class="kpi-sub">All database entries</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Published Games</span>
+              <strong class="kpi-num" id="statPublished">0</strong>
+              <span class="kpi-sub">Live on public site</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Draft / Pending</span>
+              <strong class="kpi-num" id="statDraft">0</strong>
+              <span class="kpi-sub">Hidden from visitors</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Featured Games</span>
+              <strong class="kpi-num" id="statFeatured">0</strong>
+              <span class="kpi-sub">Highlighted on homepage</span>
+            </div>
+          </div>
+
+          <div class="overview-split" style="margin-top:18px;">
+            <div class="card-box">
+              <div class="card-head">
+                <h2>Recently Added Games</h2>
+                <button type="button" class="btn-outline" onclick="switchAdminView('games')">Manage All →</button>
+              </div>
+              <div id="recentGamesList" class="admin-games-list"></div>
+            </div>
+
+            <div class="card-box">
+              <div class="card-head">
+                <h2>Category Statistics</h2>
+              </div>
+              <div id="categoryStatsList"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: GAME MANAGEMENT -->
+        <section class="admin-view hidden" id="view-games">
+          <div class="card-box">
+            <div class="toolbar-row">
+              <input type="search" id="adminSearchInput" placeholder="Search by title, slug, or description...">
+              <select id="adminCatFilter">
+                <option value="all">All Categories</option>
+              </select>
+              <select id="adminStatusFilter">
+                <option value="all">All Statuses</option>
+                <option value="approved">Published (Approved)</option>
+                <option value="draft">Draft</option>
+                <option value="pending">Pending Review</option>
+                <option value="changes_requested">Changes Requested</option>
+                <option value="rejected">Rejected</option>
+              </select>
+              <select id="adminSortSelect">
+                <option value="order">Display Order</option>
+                <option value="newest">Newest First</option>
+                <option value="title">Title A–Z</option>
+              </select>
+            </div>
+
+            <div id="adminGamesTable" class="admin-games-list"></div>
+
+            <div class="pagination-bar" id="adminPaginationBar">
+              <span id="adminPageInfo">Page 1</span>
+              <div style="display:flex;gap:8px;">
+                <button type="button" class="btn-outline" id="prevPageBtn">← Prev</button>
+                <button type="button" class="btn-outline" id="nextPageBtn">Next →</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: GAMEMONETIZE INTEGRATION -->
+        <section class="admin-view hidden" id="view-gamemonetize">
+          <div class="card-box" style="margin-bottom:18px;">
+            <div class="card-head">
+              <h2>Add GameMonetize Game Manually</h2>
+            </div>
+            <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">
+              Paste an official GameMonetize embed URL from your publisher dashboard to save it into the HIDAMES database. Duplicate slugs or URLs are automatically blocked.
+            </p>
+            <form id="gmQuickAddForm">
+              <div class="grid-2">
+                <div class="form-field">
+                  <label for="gmTitle">Game Title *</label>
+                  <input type="text" id="gmTitle" required placeholder="e.g. Moto X3M">
+                </div>
+                <div class="form-field">
+                  <label for="gmCategory">Category *</label>
+                  <select id="gmCategory" required></select>
+                </div>
+              </div>
+              <div class="grid-2">
+                <div class="form-field">
+                  <label for="gmEmbedUrl">Official GameMonetize Embed URL *</label>
+                  <input type="url" id="gmEmbedUrl" required placeholder="https://html5.gamemonetize.co/...">
+                </div>
+                <div class="form-field">
+                  <label for="gmThumbUrl">Thumbnail URL *</label>
+                  <input type="url" id="gmThumbUrl" required placeholder="https://img.gamemonetize.com/...">
+                </div>
+              </div>
+              <div class="form-field">
+                <label for="gmDesc">Description *</label>
+                <textarea id="gmDesc" rows="2" required placeholder="Brief description of the game..."></textarea>
+              </div>
+              <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;">
+                <label class="check-inline"><input type="checkbox" id="gmPublishNow" checked> Publish immediately</label>
+                <label class="check-inline"><input type="checkbox" id="gmFeaturedNow"> Mark as Featured</label>
+                <button type="submit" class="btn-gold">Save GameMonetize Game</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card-box">
+            <div class="card-head">
+              <h2>Import from Official GameMonetize Publisher Feed</h2>
+              <button type="button" class="btn-outline" id="loadGmFeedBtn">↻ Load Feed</button>
+            </div>
+            <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">
+              Uses your Vercel <code>GAMEMONETIZE_FEED_URL</code> environment variable. Select which games to import and publish into your Supabase database.
+            </p>
+            <div id="gmFeedImportList" class="admin-games-list">
+              <p class="empty-msg">Click "Load Feed" to inspect games from your official GameMonetize RSS/JSON feed.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: CATEGORIES -->
+        <section class="admin-view hidden" id="view-categories">
+          <div class="card-box">
+            <div class="card-head">
+              <h2>Game Categories</h2>
+            </div>
+            <form id="addCategoryForm" class="toolbar-row">
+              <input type="text" id="newCatName" required placeholder="Category Name (e.g. Horror)">
+              <input type="text" id="newCatIcon" placeholder="Icon (e.g. 👻)" style="max-width:120px;">
+              <button type="submit" class="btn-gold">+ Add Category</button>
+            </form>
+            <div id="adminCategoriesList" class="admin-games-list"></div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT GAME -->
+  <div class="modal-overlay hidden" id="gameFormModal">
+    <div class="modal-card">
+      <button type="button" class="modal-close" id="closeGameModalBtn" aria-label="Close">✕</button>
+      <h2 id="gameModalTitle" style="margin-bottom:14px;">Add New Game</h2>
+
+      <form id="adminGameForm">
+        <input type="hidden" id="editGameId">
+
+        <div class="grid-2">
+          <div class="form-field">
+            <label for="fTitle">Game Title *</label>
+            <input type="text" id="fTitle" required>
+          </div>
+          <div class="form-field">
+            <label for="fSlug">Unique Slug *</label>
+            <input type="text" id="fSlug" required placeholder="auto-generated-slug">
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="form-field">
+            <label for="fCategory">Category *</label>
+            <select id="fCategory" required></select>
+          </div>
+          <div class="form-field">
+            <label for="fSource">Game Source *</label>
+            <select id="fSource">
+              <option value="hidames">HIDAMES Original</option>
+              <option value="gamemonetize">GameMonetize</option>
+              <option value="community">Community Developer</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="fDesc">Description *</label>
+          <textarea id="fDesc" rows="3" required></textarea>
+        </div>
+
+        <div class="grid-2">
+          <div class="form-field">
+            <label for="fHosting">Hosting Method</label>
+            <select id="fHosting">
+              <option value="iframe">External Embed URL (iframe)</option>
+              <option value="internal">Internal HIDAMES Page (e.g. ludo.html)</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="fOrder">Display Order (0 = top)</label>
+            <input type="number" id="fOrder" value="0" min="0">
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="fGameUrl">Game URL / Embed URL *</label>
+          <input type="text" id="fGameUrl" required placeholder="https://... or ludo.html">
+        </div>
+
+        <div class="grid-2">
+          <div class="form-field">
+            <label for="fThumbUrl">Thumbnail URL</label>
+            <input type="url" id="fThumbUrl" placeholder="https://...">
+          </div>
+          <div class="form-field">
+            <label for="fThumbFile">Or Upload Thumbnail</label>
+            <input type="file" id="fThumbFile" accept="image/png,image/jpeg,image/webp">
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:14px;">
+          <div class="form-field" style="margin-bottom:0;">
+            <label for="fStatus">Publication Status</label>
+            <select id="fStatus">
+              <option value="approved">Published (Live)</option>
+              <option value="draft">Draft (Hidden)</option>
+              <option value="pending">Pending Review</option>
+              <option value="rejected">Rejected</option>
+            </select>
+          </div>
+          <div style="display:flex;align-items:flex-end;padding-bottom:8px;">
+            <label class="check-inline"><input type="checkbox" id="fFeatured"> Featured on Homepage</label>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:10px;justify-content:flex-end;">
+          <button type="button" class="btn-outline" id="cancelGameModalBtn">Cancel</button>
+          <button type="submit" class="btn-gold" id="saveGameBtn">Save Game</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: DELETE CONFIRMATION -->
+  <div class="modal-overlay hidden" id="deleteConfirmModal">
+    <div class="modal-card" style="max-width:400px;text-align:center;">
+      <h2 style="margin-bottom:8px;">Delete Game?</h2>
+      <p id="deleteConfirmText" style="font-size:13px;color:var(--muted);margin-bottom:18px;">This action cannot be undone.</p>
+      <div style="display:flex;gap:10px;justify-content:center;">
+        <button type="button" class="btn-outline" id="cancelDeleteBtn">Cancel</button>
+        <button type="button" class="btn-danger" id="confirmDeleteBtn">Delete Permanently</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ISOLATED SANDBOX PREVIEW -->
+  <div class="modal-overlay hidden" id="sandboxPreviewModal">
+    <div class="modal-card" style="max-width:780px;">
+      <button type="button" class="modal-close" id="closeSandboxBtn" aria-label="Close">✕</button>
+      <h3 id="sandboxTitle" style="margin-bottom:8px;">Game Preview</h3>
+      <iframe id="sandboxFrame" sandbox="allow-scripts" style="width:100%;height:420px;border:1px solid var(--border);border-radius:10px;background:#08080a;"></iframe>
+    </div>
+  </div>
+
+  <div class="admin-toast hidden" id="adminToast"></div>
+
+  <script src="../js/hidames-config.js"></script>
+  <script src="../js/games-catalog.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

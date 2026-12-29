@@ -41,30 +41,73 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
 
--- 2. Games Table (Community Developer Submissions & Approved Games)
+-- 2. Game Categories
+create table if not exists public.game_categories (
+  slug text primary key,
+  name text not null,
+  icon text default '🎮',
+  description text default '',
+  display_order integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
+alter table public.game_categories enable row level security;
+
+create policy "Public can read categories"
+  on public.game_categories for select
+  using (true);
+
+create policy "Admins can manage categories"
+  on public.game_categories for all
+  using (
+    exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'admin')
+  );
+
+-- Seed default 12 categories
+insert into public.game_categories (slug, name, icon, description, display_order) values
+  ('action', 'Action', '⚡', 'Fast-paced combat and reflex challenges.', 1),
+  ('adventure', 'Adventure', '🧭', 'Explore worlds and uncover quests.', 2),
+  ('arcade', 'Arcade', '🕹️', 'Classic high-score arcade hits.', 3),
+  ('racing', 'Racing', '🏎️', 'High-speed tracks and drift challenges.', 4),
+  ('puzzle', 'Puzzle', '🧩', 'Brain teasers, logic & image puzzles.', 5),
+  ('sports', 'Sports', '⚽', 'Football, basketball, cricket & more.', 6),
+  ('strategy', 'Strategy', '♟️', 'Tactical planning and smart moves.', 7),
+  ('multiplayer', 'Multiplayer', '🌐', 'Real-time rooms with voice talk.', 8),
+  ('two-player', 'Two Player', '👥', 'Pass & play or criss-cross duels.', 9),
+  ('casual', 'Casual', '✨', 'Quick, relaxing pick-up-and-play fun.', 10),
+  ('board-games', 'Board Games', '🎲', 'Classic tabletop favorites online.', 11),
+  ('simulation', 'Simulation', '🛠️', 'Build, manage, and simulate worlds.', 12)
+on conflict (slug) do nothing;
+
+-- 3. Games Table (Admin, GameMonetize & Community Games)
 create table if not exists public.games (
   id uuid primary key default gen_random_uuid(),
-  developer_id uuid not null references auth.users(id) on delete cascade,
-  developer_name text not null,
+  developer_id uuid references auth.users(id) on delete set null,
+  developer_name text not null default 'HIDAMES',
   title text not null,
+  slug text unique,
   description text not null,
   instructions text,
   category text not null,
+  source text not null default 'community' check (source in ('hidames', 'gamemonetize', 'community')),
   thumbnail_url text,
-  hosting_method text not null check (hosting_method in ('iframe', 'zip')),
+  hosting_method text not null default 'iframe' check (hosting_method in ('iframe', 'zip', 'internal')),
   game_url text not null,
-  mobile_compatible boolean not null default false,
-  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected', 'changes_requested')),
+  mobile_compatible boolean not null default true,
+  status text not null default 'pending' check (status in ('draft', 'pending', 'approved', 'rejected', 'changes_requested')),
   admin_feedback text,
   is_featured boolean not null default false,
   is_popular boolean not null default false,
+  display_order integer not null default 0,
+  metadata jsonb not null default '{}'::jsonb,
   plays integer not null default 0,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
 alter table public.games enable row level security;
 
--- Public can ONLY read approved games
+-- Public can ONLY read published/approved games
 create policy "Anyone can view approved games"
   on public.games for select
   using (status = 'approved');
@@ -79,7 +122,7 @@ create policy "Authenticated users can submit pending games"
   on public.games for insert
   with check (auth.uid() = developer_id and status = 'pending');
 
--- Admins can view and moderate all games
+-- Admins have full control over all games
 create policy "Admins full access to games"
   on public.games for all
   using (
@@ -89,7 +132,7 @@ create policy "Admins full access to games"
     )
   );
 
--- 3. Storage Buckets (run in SQL Editor or create in Storage UI)
+-- 4. Storage Buckets
 insert into storage.buckets (id, name, public)
 values ('game-thumbnails', 'game-thumbnails', true)
 on conflict (id) do nothing;
@@ -98,11 +141,18 @@ insert into storage.buckets (id, name, public)
 values ('game-uploads', 'game-uploads', false)
 on conflict (id) do nothing;
 
--- Allow authenticated developers to upload thumbnails & ZIP builds into their own folder
 create policy "Authenticated upload thumbnails"
   on storage.objects for insert
   to authenticated
   with check (bucket_id = 'game-thumbnails' and (storage.foldername(name))[1] = auth.uid()::text);
+
+create policy "Admins manage all thumbnails"
+  on storage.objects for all
+  to authenticated
+  using (
+    bucket_id = 'game-thumbnails' and
+    exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'admin')
+  );
 
 create policy "Public read thumbnails"
   on storage.objects for select

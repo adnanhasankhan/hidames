@@ -1,23 +1,31 @@
 /* ==========================================================================
    HIDAMES PLATFORM CONFIGURATION
-   Configure your real Supabase credentials & GameMonetize proxy here.
+   Supports both Vercel Environment Variables (/api/public-config) and
+   direct client config. NEVER place SUPABASE_SERVICE_ROLE_KEY in frontend code.
    ========================================================================== */
 
 window.HIDAMES_CONFIG = {
-  // Supabase Project Credentials (required for User Accounts, Developer Uploads & Admin Approval)
   SUPABASE_URL: window.HIDAMES_SUPABASE_URL || '',
   SUPABASE_ANON_KEY: window.HIDAMES_SUPABASE_ANON_KEY || '',
-
-  // Vercel Serverless Endpoint that proxies your official GameMonetize Publisher JSON feed
-  // (Set GAMEMONETIZE_FEED_URL in Vercel Environment Variables)
-  GAMEMONETIZE_API: '/api/gamemonetize',
-
-  // Admin email allowlist (client UI guard; real enforcement happens via Supabase RLS)
-  ADMIN_EMAILS: []
+  GAMEMONETIZE_API: '/api/gamemonetize'
 };
 
 window.HIDAMES_AUTH = {
   client: null,
+  _envLoaded: false,
+
+  async ensureConfig() {
+    if (this.isConfigured() || this._envLoaded) return;
+    this._envLoaded = true;
+    try {
+      const res = await fetch('/api/public-config');
+      if (res.ok) {
+        const cfg = await res.json();
+        if (cfg.supabaseUrl) window.HIDAMES_CONFIG.SUPABASE_URL = cfg.supabaseUrl;
+        if (cfg.supabaseAnonKey) window.HIDAMES_CONFIG.SUPABASE_ANON_KEY = cfg.supabaseAnonKey;
+      }
+    } catch (e) {}
+  },
 
   isConfigured() {
     const cfg = window.HIDAMES_CONFIG;
@@ -39,6 +47,7 @@ window.HIDAMES_AUTH = {
   },
 
   async getSession() {
+    await this.ensureConfig();
     const client = this.getClient();
     if (!client) return null;
     const { data } = await client.auth.getSession();
@@ -50,10 +59,27 @@ window.HIDAMES_AUTH = {
     return session ? session.user : null;
   },
 
+  async isAdmin() {
+    const user = await this.getUser();
+    if (!user) return { ok: false, reason: 'unauthenticated', user: null };
+    const client = this.getClient();
+    const { data: profile, error } = await client
+      .from('profiles')
+      .select('id, display_name, role')
+      .eq('id', user.id)
+      .single();
+
+    if (error || !profile || profile.role !== 'admin') {
+      return { ok: false, reason: 'forbidden', user, profile };
+    }
+    return { ok: true, user, profile };
+  },
+
   async signIn(email, password) {
+    await this.ensureConfig();
     const client = this.getClient();
     if (!client) {
-      throw new Error('Supabase is not configured. Add SUPABASE_URL and SUPABASE_ANON_KEY in js/hidames-config.js.');
+      throw new Error('Supabase is not configured. Set SUPABASE_URL and SUPABASE_ANON_KEY in Vercel Environment Variables or js/hidames-config.js.');
     }
     const { data, error } = await client.auth.signInWithPassword({ email, password });
     if (error) throw error;
@@ -61,9 +87,10 @@ window.HIDAMES_AUTH = {
   },
 
   async signUp(email, password, displayName) {
+    await this.ensureConfig();
     const client = this.getClient();
     if (!client) {
-      throw new Error('Supabase is not configured. Add SUPABASE_URL and SUPABASE_ANON_KEY in js/hidames-config.js.');
+      throw new Error('Supabase is not configured. Set SUPABASE_URL and SUPABASE_ANON_KEY in Vercel Environment Variables or js/hidames-config.js.');
     }
     const { data, error } = await client.auth.signUp({
       email,

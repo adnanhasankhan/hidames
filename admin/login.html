@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0c0c0e">
+  <title>Admin Login — HIDAMES</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+
+  <main class="login-shell">
+    <div class="login-card">
+      <div class="login-head">
+        <a href="../index.html" class="logo">HID<span>AMES</span></a>
+        <div><span class="login-badge">Private Admin Portal</span></div>
+        <p>Sign in with your authorized administrator account.</p>
+      </div>
+
+      <div class="notice-box hidden" id="loginConfigNotice">
+        <strong>Supabase Required:</strong> Configure <code>SUPABASE_URL</code> and <code>SUPABASE_ANON_KEY</code> in Vercel Environment Variables (or <code>js/hidames-config.js</code>) and run <code>supabase-schema.sql</code>.
+      </div>
+
+      <form id="adminLoginForm">
+        <div class="form-field">
+          <label for="loginEmail">Administrator Email</label>
+          <input type="email" id="loginEmail" required autocomplete="email" placeholder="admin@hidames.com">
+        </div>
+
+        <div class="form-field">
+          <label for="loginPassword">Password</label>
+          <input type="password" id="loginPassword" required autocomplete="current-password" placeholder="••••••••">
+        </div>
+
+        <p class="status-msg" id="loginStatusMsg"></p>
+
+        <button type="submit" class="btn-gold" style="width:100%;" id="loginSubmitBtn">Sign In to Dashboard</button>
+      </form>
+    </div>
+  </main>
+
+  <script src="../js/hidames-config.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      await window.HIDAMES_AUTH.ensureConfig();
+      const configured = window.HIDAMES_AUTH.isConfigured();
+      document.getElementById('loginConfigNotice').classList.toggle('hidden', configured);
+
+      if (configured) {
+        const check = await window.HIDAMES_AUTH.isAdmin();
+        if (check.ok) {
+          window.location.replace('index.html');
+          return;
+        }
+      }
+
+      const form = document.getElementById('adminLoginForm');
+      const msg = document.getElementById('loginStatusMsg');
+      const btn = document.getElementById('loginSubmitBtn');
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        msg.classList.remove('error');
+
+        if (!window.HIDAMES_AUTH.isConfigured()) {
+          msg.classList.add('error');
+          msg.textContent = 'Supabase credentials are not configured.';
+          return;
+        }
+
+        const email = document.getElementById('loginEmail').value.trim();
+        const password = document.getElementById('loginPassword').value;
+
+        try {
+          btn.disabled = true;
+          msg.textContent = 'Verifying administrator credentials...';
+          await window.HIDAMES_AUTH.signIn(email, password);
+
+          const check = await window.HIDAMES_AUTH.isAdmin();
+          if (!check.ok) {
+            await window.HIDAMES_AUTH.signOut();
+            msg.classList.add('error');
+            msg.textContent = 'Access denied: this account does not have admin privileges in public.profiles.';
+            btn.disabled = false;
+            return;
+          }
+
+          window.location.replace('index.html');
+        } catch (err) {
+          msg.classList.add('error');
+          msg.textContent = err.message || 'Sign in failed.';
+          btn.disabled = false;
+        }
+      });
+    });
+  </script>
+</body>
+</html>
