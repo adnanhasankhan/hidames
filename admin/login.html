@@ -83,7 +83,9 @@
           if (!check.ok) {
             await window.HIDAMES_AUTH.signOut();
             msg.classList.add('error');
-            msg.textContent = 'Access denied: this account does not have admin privileges in public.profiles.';
+            msg.textContent = check.error
+              ? `Access denied: ${check.error}`
+              : 'Access denied: this account does not have admin privileges in public.profiles.';
             btn.disabled = false;
             return;
           }

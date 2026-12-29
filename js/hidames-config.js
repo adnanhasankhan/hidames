@@ -67,10 +67,16 @@ window.HIDAMES_AUTH = {
       .from('profiles')
       .select('id, display_name, role')
       .eq('id', user.id)
-      .single();
+      .maybeSingle();
 
-    if (error || !profile || profile.role !== 'admin') {
-      return { ok: false, reason: 'forbidden', user, profile };
+    if (error) {
+      return { ok: false, reason: 'error', error: error.message, user, profile: null };
+    }
+    if (!profile) {
+      return { ok: false, reason: 'no_profile', error: `No row in public.profiles for user ${user.id}`, user, profile: null };
+    }
+    if (profile.role !== 'admin') {
+      return { ok: false, reason: 'forbidden', error: `Current role is "${profile.role}" (expected "admin")`, user, profile };
     }
     return { ok: true, user, profile };
   },
