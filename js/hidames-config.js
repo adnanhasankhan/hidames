@@ -70,6 +70,24 @@ window.HIDAMES_AUTH = {
       .maybeSingle();
 
     if (error) {
+      // Fallback: check SECURITY DEFINER RPC in case direct table grants are restricted
+      const { data: rpcIsAdmin, error: rpcError } = await client.rpc('is_admin');
+      if (!rpcError) {
+        if (rpcIsAdmin === true) {
+          return { ok: true, user, profile: { id: user.id, role: 'admin' } };
+        }
+        return { ok: false, reason: 'forbidden', error: 'This account does not have admin role.', user, profile: null };
+      }
+
+      if (error.code === '42501' || /permission denied/i.test(error.message || '')) {
+        return {
+          ok: false,
+          reason: 'permission_denied',
+          error: 'permission denied for table profiles. Run supabase-schema.sql (Section 5 grants) in Supabase SQL Editor.',
+          user,
+          profile: null
+        };
+      }
       return { ok: false, reason: 'error', error: error.message, user, profile: null };
     }
     if (!profile) {

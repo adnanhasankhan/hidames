@@ -19,10 +19,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    const sb = window.HIDAMES_AUTH.getClient();
-    const { data: profile } = await sb.from('profiles').select('role').eq('id', user.id).single();
-    if (!profile || profile.role !== 'admin') {
-      document.getElementById('adminAuthMsg').textContent = 'Access denied: this account does not have admin role.';
+    const check = await window.HIDAMES_AUTH.isAdmin();
+    if (!check.ok) {
+      document.getElementById('adminAuthMsg').textContent = check.error
+        ? `Access denied: ${check.error}`
+        : 'Access denied: this account does not have admin role.';
       return;
     }
 

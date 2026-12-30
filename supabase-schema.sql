@@ -24,19 +24,40 @@ create policy "Users can update own display_name"
   using (auth.uid() = id)
   with check (auth.uid() = id);
 
+-- Helper: securely checks if the current authenticated user is an admin
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.profiles
+    where id = auth.uid()
+      and role = 'admin'
+  );
+$$;
+
 -- Automatically create a profile row when a user signs up
 create or replace function public.handle_new_user()
-returns trigger as $$
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
 begin
   insert into public.profiles (id, display_name, role)
   values (
     new.id,
     coalesce(new.raw_user_meta_data->>'display_name', split_part(new.email, '@', 1)),
     'player'
-  );
+  )
+  on conflict (id) do nothing;
   return new;
 end;
-$$ language plpgsql security definer;
+$$;
 
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
@@ -63,9 +84,8 @@ create policy "Public can read categories"
 drop policy if exists "Admins can manage categories" on public.game_categories;
 create policy "Admins can manage categories"
   on public.game_categories for all
-  using (
-    exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'admin')
-  );
+  using (public.is_admin())
+  with check (public.is_admin());
 
 -- Seed default 12 categories
 insert into public.game_categories (slug, name, icon, description, display_order) values
@@ -133,12 +153,8 @@ create policy "Authenticated users can submit pending games"
 drop policy if exists "Admins full access to games" on public.games;
 create policy "Admins full access to games"
   on public.games for all
-  using (
-    exists (
-      select 1 from public.profiles p
-      where p.id = auth.uid() and p.role = 'admin'
-    )
-  );
+  using (public.is_admin())
+  with check (public.is_admin());
 
 -- 4. Storage Buckets
 insert into storage.buckets (id, name, public)
@@ -159,10 +175,8 @@ drop policy if exists "Admins manage all thumbnails" on storage.objects;
 create policy "Admins manage all thumbnails"
   on storage.objects for all
   to authenticated
-  using (
-    bucket_id = 'game-thumbnails' and
-    exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'admin')
-  );
+  using (bucket_id = 'game-thumbnails' and public.is_admin())
+  with check (bucket_id = 'game-thumbnails' and public.is_admin());
 
 drop policy if exists "Public read thumbnails" on storage.objects;
 create policy "Public read thumbnails"
@@ -174,3 +188,20 @@ create policy "Authenticated upload game zips"
   on storage.objects for insert
   to authenticated
   with check (bucket_id = 'game-uploads' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- 5. Schema, Function & Table Grants (required by PostgREST before RLS policies run)
+grant usage on schema public to anon, authenticated;
+grant execute on function public.is_admin() to authenticated;
+
+revoke all on table public.profiles from anon, authenticated;
+grant select on table public.profiles to authenticated;
+grant update (display_name) on table public.profiles to authenticated;
+
+grant select on table public.game_categories to anon;
+grant select, insert, update, delete on table public.game_categories to authenticated;
+
+grant select on table public.games to anon;
+grant select, insert, update, delete on table public.games to authenticated;
+
+-- Refresh PostgREST schema cache
+notify pgrst, 'reload schema';
