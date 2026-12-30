@@ -201,6 +201,11 @@
     document.getElementById('adminGameForm').addEventListener('submit', handleSaveGame);
     document.getElementById('gmQuickAddForm').addEventListener('submit', handleGmQuickAdd);
     document.getElementById('loadGmFeedBtn').addEventListener('click', loadGameMonetizeFeed);
+    document.getElementById('nextGmPageBtn').addEventListener('click', () => {
+      const pageInput = document.getElementById('gmFeedPage');
+      pageInput.value = String(Math.max(1, Number(pageInput.value) || 1) + 1);
+      loadGameMonetizeFeed();
+    });
     document.getElementById('importAllGmBtn').addEventListener('click', importAllNewFromFeed);
     document.getElementById('bulkImport500Btn').addEventListener('click', runBulkImportGames);
     document.getElementById('bulkCancelBtn').addEventListener('click', () => {
@@ -657,32 +662,65 @@
     };
   }
 
+  let _lastLoadedUrlSet = new Set();
+
   async function loadGameMonetizeFeed() {
     const listEl = document.getElementById('gmFeedImportList');
     const summaryEl = document.getElementById('gmFeedSummary');
+    const diagEl = document.getElementById('gmFeedDiagnostics');
     const importAllBtn = document.getElementById('importAllGmBtn');
 
     importAllBtn.classList.add('hidden');
     summaryEl.textContent = '';
-    listEl.innerHTML = '<p class="empty-msg">Fetching official GameMonetize feed...</p>';
+    diagEl.classList.add('hidden');
+    listEl.innerHTML = '<p class="empty-msg">Fetching fresh GameMonetize feed (no cache)...</p>';
 
+    const endpoint = (document.getElementById('gmFeedEndpoint') && document.getElementById('gmFeedEndpoint').value) || 'auto';
+    const category = (document.getElementById('gmFeedCategory') && document.getElementById('gmFeedCategory').value) || 'All';
     const sort = document.getElementById('gmFeedSort').value;
     const type = document.getElementById('gmFeedType').value;
     const num = document.getElementById('gmFeedNum').value;
     const page = Math.max(1, Number(document.getElementById('gmFeedPage').value) || 1);
     const q = document.getElementById('gmFeedSearch').value.trim();
 
-    const params = new URLSearchParams({ sort, type, num, page: String(page) });
+    const params = new URLSearchParams({
+      sort,
+      type,
+      num,
+      page: String(page),
+      fresh: '1',
+      _t: String(Date.now())
+    });
+    if (endpoint === 'rss') params.set('endpoint', 'rss');
+    if (category && category !== 'All') params.set('category', category);
     if (q) params.set('q', q);
 
     try {
-      const res = await fetch(`${window.HIDAMES_CONFIG.GAMEMONETIZE_API}?${params.toString()}`);
+      const apiUrl = `${window.HIDAMES_CONFIG.GAMEMONETIZE_API}?${params.toString()}`;
+      console.log('[Admin GM] Requesting:', apiUrl);
+      const res = await fetch(apiUrl, { cache: 'no-store' });
       const data = await res.json();
+      console.log('[Admin GM] Response meta:', {
+        configured: data.configured,
+        requestUrl: data.requestUrl,
+        rawCount: data.rawCount,
+        count: data.count,
+        duplicatesRemoved: data.duplicatesRemoved,
+        skippedInvalid: data.skippedInvalid,
+        totalCount: data.totalCount,
+        hasPaginationMeta: data.hasPaginationMeta
+      });
 
       if (!data.configured) {
-        listEl.innerHTML = '<p class="empty-msg">GAMEMONETIZE_FEED_URL is not configured in Vercel Environment Variables yet. Add your official GameMonetize JSON feed URL (format=0) in Vercel Settings → Environment Variables.</p>';
+        listEl.innerHTML = '<p class="empty-msg">GAMEMONETIZE_FEED_URL is not configured in Vercel Environment Variables yet. Add it, Save, and Redeploy.</p>';
         return;
       }
+
+      diagEl.classList.remove('hidden');
+      diagEl.innerHTML = `
+        <strong>Upstream URL:</strong> ${esc(data.requestUrl || '—')}<br>
+        <strong>Endpoint:</strong> ${esc(data.feedEndpoint || '—')} | <strong>Fresh (no cache):</strong> ${data.fresh ? 'Yes' : 'No'} | <strong>Raw returned:</strong> ${Number(data.rawCount ?? 0)} | <strong>Unique valid:</strong> ${Number(data.count ?? 0)} | <strong>Duplicates removed:</strong> ${Number(data.duplicatesRemoved ?? 0)} | <strong>Skipped invalid:</strong> ${Number(data.skippedInvalid ?? 0)} | <strong>Provider totalCount:</strong> ${data.totalCount !== null && data.totalCount !== undefined ? Number(data.totalCount) : 'Not provided by GameMonetize'}
+      `;
 
       if (data.error) {
         listEl.innerHTML = `<p class="empty-msg">${esc(data.error)}</p>`;
@@ -695,11 +733,22 @@
         return;
       }
 
+      const currentUrlSet = new Set(feedGames.map(g => String(g.url || '').toLowerCase()));
+      let sameAsPrevCount = 0;
+      if (_lastLoadedUrlSet.size > 0) {
+        currentUrlSet.forEach(u => { if (_lastLoadedUrlSet.has(u)) sameAsPrevCount++; });
+      }
+      const repeatWarning = (_lastLoadedUrlSet.size > 0 && sameAsPrevCount === currentUrlSet.size)
+        ? ' • ⚠️ Same set as previous load! Try switching Endpoint to "RSS/JSON Feed" + picking a different Category, or use "⚡ Import Best Games Now".'
+        : '';
+      _lastLoadedUrlSet = currentUrlSet;
+
       window._gmFeedCache = feedGames;
       const newCount = feedGames.filter(item => !isDuplicateGame(slugify(item.title), item.url)).length;
-      summaryEl.textContent = `Loaded ${feedGames.length} games • ${newCount} new ready to import • ${feedGames.length - newCount} already in database`;
+      summaryEl.textContent = `Showing ALL ${feedGames.length} fetched games • ${newCount} new ready to import • ${feedGames.length - newCount} already in database${repeatWarning}`;
       if (newCount > 0) importAllBtn.classList.remove('hidden');
 
+      // Display EVERY fetched record (never truncated at 60)
       listEl.innerHTML = feedGames.map((item, idx) => {
         const exists = Boolean(isDuplicateGame(slugify(item.title), item.url));
         const mappedCat = window.HIDAMES_CATALOG.normalizeCategoryName(
@@ -710,7 +759,7 @@
             <div class="game-row-info">
               <img class="game-row-thumb" src="${safeThumb(item.thumb)}" alt="${esc(item.title)}" loading="lazy" onerror="this.onerror=null;this.src=window.HIDAMES_CATALOG.FALLBACK_THUMB;">
               <div>
-                <div class="game-row-title">${esc(item.title)}</div>
+                <div class="game-row-title">${idx + 1}. ${esc(item.title)}</div>
                 <div class="game-row-meta">${esc(item.category || 'Arcade')} → ${esc(mappedCat)}</div>
               </div>
             </div>
@@ -785,7 +834,10 @@
     }
   }
 
-  // Multi-page One-Click Bulk Importer (100 / 250 / 500 / 1000 genuine GameMonetize games)
+  // Multi-strategy Bulk Importer (100 / 250 / 500 / 1000 genuine unique GameMonetize games)
+  // Strategy 1: Fresh paginated requests on primary GAMEMONETIZE_FEED_URL (num=100, page=1..N)
+  // Strategy 2 (auto-fallback if feed.php repeats the same page or caps at 60):
+  //   Official rss.gamemonetize.com/rssfeed.php?format=json across categories & popularity sorts
   async function runBulkImportGames() {
     const targetCount = Math.max(50, Math.min(1000, Number(document.getElementById('gmBulkTarget').value) || 500));
     const sort = document.getElementById('gmBulkSort').value || 'popular';
@@ -797,6 +849,16 @@
     const progressWrap = document.getElementById('gmBulkProgressWrap');
     const progressFill = document.getElementById('gmBulkProgressFill');
     const statusEl = document.getElementById('gmBulkStatus');
+    const logEl = document.getElementById('gmBulkLog');
+
+    function appendLog(line) {
+      console.log('[GM Bulk]', line);
+      if (!logEl) return;
+      const div = document.createElement('div');
+      div.textContent = line;
+      logEl.appendChild(div);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
 
     bulkCancelRequested = false;
     btn.disabled = true;
@@ -804,112 +866,197 @@
     cancelBtn.classList.remove('hidden');
     progressWrap.classList.remove('hidden');
     progressFill.style.width = '4%';
-    statusEl.textContent = `Scanning existing database (${allGames.length} games) & preparing import...`;
+    if (logEl) logEl.innerHTML = '';
+    statusEl.textContent = `Scanning existing database (${allGames.length} games)...`;
 
     const existingSlugs = new Set(allGames.map(g => String(g.slug || '').toLowerCase()).filter(Boolean));
     const existingUrls = new Set(allGames.map(g => String(g.game_url || '').trim().toLowerCase()).filter(Boolean));
+    const seenFeedUrls = new Set();
     const hasExistingFeatured = allGames.some(g => g.is_featured);
+    const hasExistingPopular = allGames.some(g => g.is_popular);
     const baseDisplayOrder = allGames.reduce((max, g) => Math.max(max, Number(g.display_order || 0)), 0);
 
-    const PER_PAGE = 100;
-    const MAX_PAGES = Math.min(25, Math.ceil(targetCount / PER_PAGE) + 4); // extra pages to offset duplicates
+    let totalRawFetched = 0;
     let totalImported = 0;
     let totalSkipped = 0;
     let totalFailed = 0;
+    let primaryPaginationIgnored = false;
+
+    async function processFeedItems(feedGames, label) {
+      let newInBatch = 0;
+      const newPayloads = [];
+      for (const item of feedGames) {
+        if (totalImported + newPayloads.length >= targetCount) break;
+        if (!item || !item.url || !String(item.url).startsWith('https://')) {
+          totalSkipped++;
+          continue;
+        }
+        const rawUrlKey = String(item.url).trim().toLowerCase();
+        if (seenFeedUrls.has(rawUrlKey)) {
+          totalSkipped++;
+          continue;
+        }
+        seenFeedUrls.add(rawUrlKey);
+        newInBatch++;
+
+        const payload = buildGmRowPayload(item);
+        const urlKey = String(payload.game_url || '').trim().toLowerCase();
+        if (existingSlugs.has(payload.slug) || existingUrls.has(urlKey)) {
+          totalSkipped++;
+          continue;
+        }
+        existingSlugs.add(payload.slug);
+        existingUrls.add(urlKey);
+
+        const rankIndex = totalImported + newPayloads.length;
+        if (markTopPopular && rankIndex < 60 && (baseDisplayOrder === 0 || !hasExistingPopular)) {
+          payload.is_popular = true;
+        }
+        if (!hasExistingFeatured && rankIndex < 12) {
+          payload.is_featured = true;
+        }
+        payload.display_order = baseDisplayOrder + rankIndex + 1;
+        newPayloads.push(payload);
+      }
+
+      const BATCH = 50;
+      let insertedHere = 0;
+      for (let i = 0; i < newPayloads.length; i += BATCH) {
+        if (bulkCancelRequested) break;
+        const chunk = newPayloads.slice(i, i + BATCH);
+        const { error: batchErr } = await sb.from('games').insert(chunk);
+        if (!batchErr) {
+          insertedHere += chunk.length;
+          totalImported += chunk.length;
+        } else {
+          for (const row of chunk) {
+            const { error: singleErr } = await sb.from('games').insert(row);
+            if (!singleErr) { insertedHere++; totalImported++; }
+            else if (singleErr.code === '23505') totalSkipped++;
+            else totalFailed++;
+          }
+        }
+        const pct = Math.min(100, Math.round((totalImported / targetCount) * 100));
+        progressFill.style.width = `${Math.max(4, pct)}%`;
+        statusEl.textContent = `${totalImported}/${targetCount} new games added • ${totalSkipped} skipped • ${totalRawFetched} raw fetched`;
+      }
+
+      appendLog(`${label}: ${feedGames.length} returned, ${newInBatch} unseen URLs, ${insertedHere} inserted to DB.`);
+      return newInBatch;
+    }
 
     try {
+      // Strategy 1: Primary feed.php pagination (num=100, page=1..N, fresh=1)
+      const PER_PAGE = 100;
+      const MAX_PAGES = Math.min(15, Math.ceil(targetCount / PER_PAGE) + 3);
+
       for (let page = 1; page <= MAX_PAGES; page++) {
         if (bulkCancelRequested || totalImported >= targetCount) break;
-
-        statusEl.textContent = `Fetching GameMonetize page ${page} (${sort}) • ${totalImported}/${targetCount} imported • ${totalSkipped} skipped...`;
-
+        statusEl.textContent = `Fetching primary feed page ${page} (fresh)...`;
         const params = new URLSearchParams({
           sort,
           type,
           num: String(PER_PAGE),
-          page: String(page)
+          page: String(page),
+          fresh: '1',
+          _t: String(Date.now())
         });
-
-        const res = await fetch(`${window.HIDAMES_CONFIG.GAMEMONETIZE_API}?${params.toString()}`);
+        const res = await fetch(`${window.HIDAMES_CONFIG.GAMEMONETIZE_API}?${params.toString()}`, { cache: 'no-store' });
         const data = await res.json();
-
-        if (!data.configured) {
-          throw new Error('GAMEMONETIZE_FEED_URL is not configured in Vercel Environment Variables yet.');
-        }
-        if (data.error) {
-          throw new Error(data.error);
-        }
+        if (!data.configured) throw new Error('GAMEMONETIZE_FEED_URL is not configured in Vercel Environment Variables.');
+        if (data.error) throw new Error(data.error);
 
         const feedGames = Array.isArray(data.games) ? data.games : [];
+        totalRawFetched += Number(data.rawCount || feedGames.length);
         if (feedGames.length === 0) {
-          statusEl.textContent = `Reached end of GameMonetize feed at page ${page}.`;
+          appendLog(`Primary page ${page}: 0 games returned.`);
           break;
         }
 
-        const newPayloads = [];
-        for (const item of feedGames) {
-          if (totalImported + newPayloads.length >= targetCount) break;
-          if (!item || !item.url || !String(item.url).startsWith('https://')) {
-            totalSkipped++;
-            continue;
-          }
-          const payload = buildGmRowPayload(item);
-          const urlKey = String(payload.game_url || '').trim().toLowerCase();
-          if (existingSlugs.has(payload.slug) || existingUrls.has(urlKey)) {
-            totalSkipped++;
-            continue;
-          }
-          existingSlugs.add(payload.slug);
-          existingUrls.add(urlKey);
-
-          const rankIndex = totalImported + newPayloads.length;
-          if (markTopPopular && rankIndex < 60 && baseDisplayOrder === 0) {
-            payload.is_popular = true;
-          } else if (markTopPopular && rankIndex < 30 && !allGames.some(g => g.is_popular)) {
-            payload.is_popular = true;
-          }
-          if (!hasExistingFeatured && rankIndex < 12) {
-            payload.is_featured = true;
-          }
-          payload.display_order = baseDisplayOrder + rankIndex + 1;
-          newPayloads.push(payload);
+        const unseen = await processFeedItems(feedGames, `Primary p${page} (${data.feedEndpoint || 'feed'})`);
+        if (page > 1 && unseen === 0) {
+          primaryPaginationIgnored = true;
+          appendLog('Detected primary feed repeating the same games on page > 1. Switching to official RSS/JSON category & popularity feeds...');
+          break;
         }
-
-        // Insert safely in batches of 50 (with single-row fallback if a constraint hits)
-        const BATCH = 50;
-        for (let i = 0; i < newPayloads.length; i += BATCH) {
-          if (bulkCancelRequested) break;
-          const chunk = newPayloads.slice(i, i + BATCH);
-          const { error: batchErr } = await sb.from('games').insert(chunk);
-
-          if (!batchErr) {
-            totalImported += chunk.length;
-          } else {
-            for (const row of chunk) {
-              const { error: singleErr } = await sb.from('games').insert(row);
-              if (!singleErr) totalImported++;
-              else if (singleErr.code === '23505') totalSkipped++;
-              else totalFailed++;
-            }
-          }
-
-          const pct = Math.min(100, Math.round((totalImported / targetCount) * 100));
-          progressFill.style.width = `${Math.max(4, pct)}%`;
-          statusEl.textContent = `Importing... ${totalImported}/${targetCount} new games added • ${totalSkipped} duplicates skipped${totalFailed ? ` • ${totalFailed} failed` : ''}`;
-        }
-
-        if (feedGames.length < 10) break;
       }
 
-      progressFill.style.width = totalImported >= targetCount ? '100%' : progressFill.style.width;
+      // Strategy 2: Official rss.gamemonetize.com/rssfeed.php?format=json across categories & sorts
+      if (!bulkCancelRequested && totalImported < targetCount) {
+        const categoriesToSweep = [
+          'All', 'Action', 'Arcade', 'Puzzle', 'Racing', 'Shooting', 'Sports',
+          'Adventure', 'Girls', 'Boys', 'Soccer', 'Multiplayer', '3D',
+          'Stickman', 'Hypercasual', 'Cooking', '.IO', 'Bejeweled', 'Clickers'
+        ];
+        const sortsToSweep = [sort, 'newest', 'mostplayed', 'hotgames', 'bestgames']
+          .filter((v, i, arr) => arr.indexOf(v) === i);
+
+        // First request: amount=All with selected sort
+        for (const pop of sortsToSweep) {
+          if (bulkCancelRequested || totalImported >= targetCount) break;
+          statusEl.textContent = `Fetching RSS/JSON feed (All / ${pop})...`;
+          const params = new URLSearchParams({
+            endpoint: 'rss',
+            category: 'All',
+            sort: pop,
+            type,
+            amount: 'All',
+            fresh: '1',
+            _t: String(Date.now())
+          });
+          const res = await fetch(`${window.HIDAMES_CONFIG.GAMEMONETIZE_API}?${params.toString()}`, { cache: 'no-store' });
+          const data = await res.json();
+          if (data.error) {
+            appendLog(`RSS All/${pop} error: ${data.error}`);
+            continue;
+          }
+          const feedGames = Array.isArray(data.games) ? data.games : [];
+          totalRawFetched += Number(data.rawCount || feedGames.length);
+          if (feedGames.length > 0) {
+            await processFeedItems(feedGames, `RSS All/${pop}`);
+          }
+        }
+
+        // Category sweep if still below target
+        for (const cat of categoriesToSweep) {
+          if (bulkCancelRequested || totalImported >= targetCount) break;
+          if (cat === 'All') continue;
+          statusEl.textContent = `Fetching RSS/JSON category: ${cat} (${totalImported}/${targetCount})...`;
+          const params = new URLSearchParams({
+            endpoint: 'rss',
+            category: cat,
+            sort,
+            type,
+            amount: 'All',
+            fresh: '1',
+            _t: String(Date.now())
+          });
+          const res = await fetch(`${window.HIDAMES_CONFIG.GAMEMONETIZE_API}?${params.toString()}`, { cache: 'no-store' });
+          const data = await res.json();
+          if (data.error) {
+            appendLog(`RSS ${cat} error: ${data.error}`);
+            continue;
+          }
+          const feedGames = Array.isArray(data.games) ? data.games : [];
+          totalRawFetched += Number(data.rawCount || feedGames.length);
+          if (feedGames.length > 0) {
+            await processFeedItems(feedGames, `RSS ${cat}`);
+          }
+        }
+      }
+
+      const pct = Math.min(100, Math.round((totalImported / targetCount) * 100));
+      progressFill.style.width = `${Math.max(pct, totalImported > 0 ? 5 : 0)}%`;
       const summary = bulkCancelRequested
-        ? `Stopped early. Added ${totalImported} new games (${totalSkipped} duplicates skipped).`
-        : `Done! Imported & published ${totalImported} new games (${totalSkipped} duplicates skipped${totalFailed ? `, ${totalFailed} errors` : ''}).`;
+        ? `Stopped. Added ${totalImported} new games (${totalRawFetched} raw fetched, ${totalSkipped} skipped).`
+        : `Finished! Added ${totalImported} new games to Supabase (${totalRawFetched} raw fetched, ${seenFeedUrls.size} unique URLs seen, ${totalSkipped} duplicates/existing skipped${totalFailed ? `, ${totalFailed} errors` : ''})${primaryPaginationIgnored ? ' — Note: feed.php ignored page>1, switched to RSS/JSON categories.' : ''}`;
       statusEl.textContent = summary;
-      showToast(summary, totalImported === 0 && totalFailed > 0);
+      appendLog(summary);
+      showToast(`Added ${totalImported} new games!`, totalImported === 0 && totalFailed > 0);
       await refreshAll();
     } catch (err) {
       statusEl.textContent = `Import stopped: ${err.message}`;
+      appendLog(`ERROR: ${err.message}`);
       showToast(err.message || 'Bulk import failed.', true);
     } finally {
       btn.disabled = false;

@@ -226,22 +226,47 @@
                 <div class="cat-bar-fill" id="gmBulkProgressFill" style="width:0%;transition:width 0.25s ease;"></div>
               </div>
               <p id="gmBulkStatus" style="font-size:12px;color:var(--gold);font-weight:700;"></p>
+              <div id="gmBulkLog" style="margin-top:8px;max-height:160px;overflow-y:auto;background:var(--bg-nav);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:11px;font-family:monospace;color:var(--muted);line-height:1.5;"></div>
             </div>
           </div>
 
           <div class="card-box">
             <div class="card-head">
-              <h2>Browse &amp; Import Single Feed Page</h2>
+              <h2>Browse &amp; Import Feed (Fresh / No Cache)</h2>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 <button type="button" class="btn-outline" id="loadGmFeedBtn">↻ Load Feed</button>
+                <button type="button" class="btn-outline" id="nextGmPageBtn">Next Page →</button>
                 <button type="button" class="btn-gold hidden" id="importAllGmBtn">Import All New</button>
               </div>
             </div>
             <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">
-              Uses your Vercel <code>GAMEMONETIZE_FEED_URL</code> environment variable. Duplicates are automatically skipped.
+              Always sends a fresh uncached request (<code>fresh=1</code>). Displays every returned game without truncating at 60.
             </p>
             <div class="toolbar-row">
               <input type="search" id="gmFeedSearch" placeholder="Filter feed by title, category, or tags...">
+              <select id="gmFeedEndpoint">
+                <option value="auto" selected>Primary Feed (GAMEMONETIZE_FEED_URL)</option>
+                <option value="rss">RSS/JSON Feed (category + amount)</option>
+              </select>
+              <select id="gmFeedCategory">
+                <option value="All" selected>All Categories</option>
+                <option value="Action">Action</option>
+                <option value="Adventure">Adventure</option>
+                <option value="Arcade">Arcade</option>
+                <option value="Racing">Racing</option>
+                <option value="Puzzle">Puzzle</option>
+                <option value="Sports">Sports</option>
+                <option value="Shooting">Shooting</option>
+                <option value="Multiplayer">Multiplayer</option>
+                <option value="Girls">Girls</option>
+                <option value="Boys">Boys</option>
+                <option value="Soccer">Soccer</option>
+                <option value="3D">3D</option>
+                <option value="Stickman">Stickman</option>
+                <option value="Hypercasual">Hypercasual</option>
+                <option value="Cooking">Cooking</option>
+                <option value=".IO">.IO</option>
+              </select>
               <select id="gmFeedSort">
                 <option value="popular">Most Popular</option>
                 <option value="hot">Trending / Hot</option>
@@ -253,13 +278,15 @@
                 <option value="mobile">Mobile Ready</option>
               </select>
               <select id="gmFeedNum">
-                <option value="30">30 games</option>
-                <option value="60" selected>60 games</option>
-                <option value="100">100 games</option>
+                <option value="60">60 games</option>
+                <option value="100" selected>100 games</option>
+                <option value="250">250 games</option>
+                <option value="500">500 games</option>
               </select>
               <input type="number" id="gmFeedPage" value="1" min="1" max="50" style="max-width:86px;" title="Feed page number">
             </div>
-            <p id="gmFeedSummary" style="font-size:12px;color:var(--gold);margin-bottom:10px;"></p>
+            <p id="gmFeedSummary" style="font-size:12px;color:var(--gold);margin-bottom:6px;"></p>
+            <div id="gmFeedDiagnostics" class="hidden" style="margin-bottom:10px;padding:8px 10px;border-radius:8px;background:var(--bg-nav);border:1px solid var(--border);font-size:11px;font-family:monospace;color:var(--muted);word-break:break-all;"></div>
             <div id="gmFeedImportList" class="admin-games-list">
               <p class="empty-msg">Click "Load Feed" to inspect games from your official GameMonetize RSS/JSON feed.</p>
             </div>
