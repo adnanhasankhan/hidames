@@ -1,6 +1,7 @@
 /* ==========================================================================
    HIDAMES GAME PLAYER CONTROLLER
-   Sandboxed iframe embedding, Fullscreen, Loader, Error Fallback & Related
+   Sandboxed iframe embedding, Fullscreen (Desktop + Mobile), Loader,
+   Error Retry, Real Play Tracking via Supabase RPC & Related Games
    ========================================================================== */
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -13,6 +14,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const loader = document.getElementById('playerLoader');
   const errorBox = document.getElementById('playerError');
   const errorText = document.getElementById('playerErrorText');
+  const retryBtn = document.getElementById('retryGameBtn');
   const iframe = document.getElementById('gameIframe');
 
   if (!game) {
@@ -31,14 +33,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     return;
   }
 
-  window.HIDAMES_CATALOG.recordRecent(game.id);
-
   document.title = `${game.title} — HIDAMES`;
   document.getElementById('playTitle').textContent = game.title;
   document.getElementById('playCategory').textContent = game.category;
   document.getElementById('playDescription').textContent = game.description;
   document.getElementById('playInstructions').textContent = game.instructions || 'Use mouse, keyboard, or touch controls.';
-  document.getElementById('playSourceNote').textContent = `Source: ${game.sourceLabel} (Isolated Sandbox)`;
+
+  function updateSourceNote() {
+    const playsText = window.HIDAMES_CATALOG.formatPlays(game.plays);
+    const parts = [`Source: ${game.sourceLabel} (Isolated Sandbox)`];
+    if (playsText) parts.push(playsText);
+    document.getElementById('playSourceNote').textContent = parts.join(' • ');
+  }
+  updateSourceNote();
 
   // Favorite button
   const favBtn = document.getElementById('playFavBtn');
@@ -54,43 +61,81 @@ document.addEventListener('DOMContentLoaded', async () => {
     syncFav();
   });
 
-  // Load authorized embed URL
-  if (!game.embedUrl) {
-    loader.classList.add('hidden');
-    errorBox.classList.remove('hidden');
-    errorText.textContent = 'This game does not have a valid embed URL.';
-  } else {
-    const loadTimer = setTimeout(() => {
+  // Load authorized embed URL with retry support
+  let loadTimer = null;
+  let playRecorded = false;
+
+  function loadGameFrame() {
+    clearTimeout(loadTimer);
+    errorBox.classList.add('hidden');
+    iframe.classList.add('hidden');
+    loader.classList.remove('hidden');
+
+    if (!game.embedUrl || !game.embedUrl.startsWith('https://')) {
+      loader.classList.add('hidden');
+      errorBox.classList.remove('hidden');
+      errorText.textContent = 'This game does not have a valid HTTPS embed URL.';
+      return;
+    }
+
+    retryBtn.classList.remove('hidden');
+    loadTimer = setTimeout(() => {
       if (iframe.classList.contains('hidden')) {
         loader.classList.add('hidden');
         errorBox.classList.remove('hidden');
-        errorText.textContent = 'The external game took too long to respond or blocked embedding.';
+        errorText.textContent = 'The game took too long to respond or blocked embedding.';
       }
     }, 15000);
-
-    iframe.addEventListener('load', () => {
-      clearTimeout(loadTimer);
-      loader.classList.add('hidden');
-      iframe.classList.remove('hidden');
-    });
-
-    iframe.addEventListener('error', () => {
-      clearTimeout(loadTimer);
-      loader.classList.add('hidden');
-      errorBox.classList.remove('hidden');
-    });
 
     iframe.src = game.embedUrl;
   }
 
-  // Fullscreen toggle
+  iframe.addEventListener('load', async () => {
+    if (!iframe.getAttribute('src') || iframe.getAttribute('src') === 'about:blank') return;
+    clearTimeout(loadTimer);
+    loader.classList.add('hidden');
+    iframe.classList.remove('hidden');
+
+    if (!playRecorded) {
+      playRecorded = true;
+      const updated = await window.HIDAMES_CATALOG.recordPlay(game);
+      if (typeof updated === 'number') updateSourceNote();
+    }
+  });
+
+  iframe.addEventListener('error', () => {
+    clearTimeout(loadTimer);
+    loader.classList.add('hidden');
+    errorBox.classList.remove('hidden');
+    errorText.textContent = 'This game failed to load. Try again or pick another game.';
+  });
+
+  retryBtn.addEventListener('click', loadGameFrame);
+  loadGameFrame();
+
+  // Fullscreen toggle (desktop + mobile WebKit fallback)
   const fsBtn = document.getElementById('fullscreenBtn');
   const viewport = document.getElementById('playerViewport');
+
+  function syncFsLabel() {
+    const active = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+    fsBtn.textContent = active ? '⤢ Exit Fullscreen' : '⛶ Fullscreen';
+  }
+
+  document.addEventListener('fullscreenchange', syncFsLabel);
+  document.addEventListener('webkitfullscreenchange', syncFsLabel);
+
   fsBtn.addEventListener('click', () => {
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
+    const isFs = document.fullscreenElement || document.webkitFullscreenElement;
+    if (isFs) {
+      if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
     } else if (viewport.requestFullscreen) {
       viewport.requestFullscreen().catch(() => {});
+    } else if (viewport.webkitRequestFullscreen) {
+      viewport.webkitRequestFullscreen();
+    } else if (iframe.requestFullscreen) {
+      iframe.requestFullscreen().catch(() => {});
     }
   });
 

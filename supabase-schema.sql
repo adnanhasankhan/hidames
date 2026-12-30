@@ -87,21 +87,29 @@ create policy "Admins can manage categories"
   using (public.is_admin())
   with check (public.is_admin());
 
--- Seed default 12 categories
+-- Seed default 16 categories
 insert into public.game_categories (slug, name, icon, description, display_order) values
   ('action', 'Action', '⚡', 'Fast-paced combat and reflex challenges.', 1),
   ('adventure', 'Adventure', '🧭', 'Explore worlds and uncover quests.', 2),
-  ('arcade', 'Arcade', '🕹️', 'Classic high-score arcade hits.', 3),
-  ('racing', 'Racing', '🏎️', 'High-speed tracks and drift challenges.', 4),
-  ('puzzle', 'Puzzle', '🧩', 'Brain teasers, logic & image puzzles.', 5),
-  ('sports', 'Sports', '⚽', 'Football, basketball, cricket & more.', 6),
-  ('strategy', 'Strategy', '♟️', 'Tactical planning and smart moves.', 7),
-  ('multiplayer', 'Multiplayer', '🌐', 'Real-time rooms with voice talk.', 8),
-  ('two-player', 'Two Player', '👥', 'Pass & play or criss-cross duels.', 9),
-  ('casual', 'Casual', '✨', 'Quick, relaxing pick-up-and-play fun.', 10),
-  ('board-games', 'Board Games', '🎲', 'Classic tabletop favorites online.', 11),
-  ('simulation', 'Simulation', '🛠️', 'Build, manage, and simulate worlds.', 12)
-on conflict (slug) do nothing;
+  ('racing', 'Racing', '🏎️', 'High-speed tracks and drift challenges.', 3),
+  ('sports', 'Sports', '🏅', 'Basketball, cricket, tennis & athletics.', 4),
+  ('football', 'Football', '⚽', 'Soccer matches, free kicks & tournaments.', 5),
+  ('shooting', 'Shooting', '🎯', 'Aim, tactical shooters & target battles.', 6),
+  ('puzzle', 'Puzzle', '🧩', 'Brain teasers, logic & image puzzles.', 7),
+  ('multiplayer', 'Multiplayer', '🌐', 'Real-time rooms with friends online.', 8),
+  ('arcade', 'Arcade', '🕹️', 'Classic high-score arcade hits.', 9),
+  ('strategy', 'Strategy', '♟️', 'Tactical planning and smart moves.', 10),
+  ('casual', 'Casual', '✨', 'Quick, relaxing pick-up-and-play fun.', 11),
+  ('brain-games', 'Brain Games', '🧠', 'Memory, math, trivia & mind challenges.', 12),
+  ('kids-games', 'Kids Games', '🎈', 'Fun, family-friendly browser games.', 13),
+  ('two-player', 'Two Player', '👥', 'Pass & play or criss-cross duels.', 14),
+  ('board-games', 'Board Games', '🎲', 'Classic tabletop favorites online.', 15),
+  ('simulation', 'Simulation', '🛠️', 'Build, manage, and simulate worlds.', 16)
+on conflict (slug) do update set
+  name = excluded.name,
+  icon = excluded.icon,
+  description = excluded.description,
+  display_order = excluded.display_order;
 
 -- 3. Games Table (Admin, GameMonetize & Community Games)
 create table if not exists public.games (
@@ -156,6 +164,31 @@ create policy "Admins full access to games"
   using (public.is_admin())
   with check (public.is_admin());
 
+-- Prevent duplicate playable URLs across games (case-insensitive)
+create unique index if not exists idx_games_unique_url
+  on public.games (lower(game_url))
+  where game_url is not null and btrim(game_url) <> '';
+
+-- Safe RPC for incrementing real play counts on approved games
+create or replace function public.increment_game_plays(target_game_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  updated_plays integer;
+begin
+  update public.games
+  set plays = plays + 1
+  where id = target_game_id
+    and status = 'approved'
+  returning plays into updated_plays;
+
+  return coalesce(updated_plays, 0);
+end;
+$$;
+
 -- 4. Storage Buckets
 insert into storage.buckets (id, name, public)
 values ('game-thumbnails', 'game-thumbnails', true)
@@ -192,6 +225,7 @@ create policy "Authenticated upload game zips"
 -- 5. Schema, Function & Table Grants (required by PostgREST before RLS policies run)
 grant usage on schema public to anon, authenticated;
 grant execute on function public.is_admin() to authenticated;
+grant execute on function public.increment_game_plays(uuid) to anon, authenticated;
 
 revoke all on table public.profiles from anon, authenticated;
 grant select on table public.profiles to authenticated;

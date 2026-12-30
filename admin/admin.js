@@ -1,7 +1,8 @@
 /* ==========================================================================
    HIDAMES PRIVATE ADMIN DASHBOARD CONTROLLER
    - Enforces server-side Supabase Auth + profiles.role === 'admin'
-   - Complete CRUD, Thumbnail Upload, GameMonetize Curation, Categories
+   - Complete CRUD, Thumbnail Upload, GameMonetize Bulk Import, Categories
+   - Strict duplicate prevention, HTML escaping & real play counts
    ========================================================================== */
 
 (function () {
@@ -12,6 +13,22 @@
   let currentPage = 1;
   const PAGE_SIZE = 10;
   let pendingDeleteId = null;
+
+  function esc(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function safeThumb(url) {
+    const u = String(url || '').trim();
+    return u.startsWith('https://') || u.startsWith('data:image/')
+      ? esc(u)
+      : esc(window.HIDAMES_CATALOG.FALLBACK_THUMB);
+  }
 
   document.addEventListener('DOMContentLoaded', async () => {
     await window.HIDAMES_AUTH.ensureConfig();
@@ -38,7 +55,7 @@
     t.classList.toggle('error', isError);
     t.classList.remove('hidden');
     clearTimeout(showToast._timer);
-    showToast._timer = setTimeout(() => t.classList.add('hidden'), 3200);
+    showToast._timer = setTimeout(() => t.classList.add('hidden'), 3600);
   }
 
   function slugify(text) {
@@ -47,6 +64,16 @@
       .trim()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '') || `game-${Date.now()}`;
+  }
+
+  function isDuplicateGame(slug, gameUrl, excludeId = null) {
+    const normSlug = slugify(slug);
+    const normUrl = String(gameUrl || '').trim().toLowerCase();
+    return allGames.find(g => {
+      if (excludeId && g.id === excludeId) return false;
+      const gUrl = String(g.game_url || '').trim().toLowerCase();
+      return (g.slug && g.slug.toLowerCase() === normSlug) || (normUrl && gUrl === normUrl);
+    });
   }
 
   window.switchAdminView = function (view) {
@@ -94,6 +121,7 @@
     document.getElementById('adminGameForm').addEventListener('submit', handleSaveGame);
     document.getElementById('gmQuickAddForm').addEventListener('submit', handleGmQuickAdd);
     document.getElementById('loadGmFeedBtn').addEventListener('click', loadGameMonetizeFeed);
+    document.getElementById('importAllGmBtn').addEventListener('click', importAllNewFromFeed);
     document.getElementById('addCategoryForm').addEventListener('submit', handleAddCategory);
 
     // Search / Filter / Sort / Pagination
@@ -145,12 +173,13 @@
     if (!error && Array.isArray(data) && data.length > 0) {
       categories = data;
     } else {
+      if (error) showToast(`Categories error: ${error.message}`, true);
       categories = window.HIDAMES_CATALOG.CATEGORIES.map((c, idx) => ({
         slug: c.slug, name: c.name, icon: c.icon, display_order: idx + 1
       }));
     }
 
-    const opts = categories.map(c => `<option value="${c.slug}">${c.icon || ''} ${c.name}</option>`).join('');
+    const opts = categories.map(c => `<option value="${esc(c.slug)}">${esc(c.icon || '')} ${esc(c.name)}</option>`).join('');
     document.getElementById('fCategory').innerHTML = opts;
     document.getElementById('gmCategory').innerHTML = opts;
     document.getElementById('adminCatFilter').innerHTML = `<option value="all">All Categories</option>${opts}`;
@@ -182,16 +211,14 @@
     document.getElementById('statDraft').textContent = drafts;
     document.getElementById('statFeatured').textContent = featured;
 
-    // Recently Added
     const recent = [...allGames]
       .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
       .slice(0, 5);
 
     document.getElementById('recentGamesList').innerHTML = recent.length === 0
-      ? '<p class="empty-msg">No games in database yet. Click "+ Add Game" to add your first title.</p>'
+      ? '<p class="empty-msg">No games in database yet. Use GameMonetize Import or "+ Add Game".</p>'
       : recent.map(g => renderGameRowHtml(g, true)).join('');
 
-    // Category stats
     const counts = {};
     allGames.forEach(g => {
       counts[g.category] = (counts[g.category] || 0) + 1;
@@ -205,7 +232,7 @@
       : entries.map(([slug, count]) => `
         <div class="cat-stat-row">
           <div class="cat-stat-top">
-            <span>${slug}</span>
+            <span>${esc(slug)}</span>
             <span style="color:var(--gold);">${count}</span>
           </div>
           <div class="cat-bar-track">
@@ -222,7 +249,7 @@
     const sort = document.getElementById('adminSortSelect').value;
 
     let list = allGames.filter(g => {
-      const mQ = !q || g.title.toLowerCase().includes(q) || (g.slug || '').toLowerCase().includes(q) || (g.description || '').toLowerCase().includes(q);
+      const mQ = !q || String(g.title || '').toLowerCase().includes(q) || String(g.slug || '').toLowerCase().includes(q) || String(g.description || '').toLowerCase().includes(q);
       const mC = cat === 'all' || g.category === cat;
       const mS = st === 'all' || g.status === st;
       return mQ && mC && mS;
@@ -231,7 +258,7 @@
     if (sort === 'newest') {
       list.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
     } else if (sort === 'title') {
-      list.sort((a, b) => a.title.localeCompare(b.title));
+      list.sort((a, b) => String(a.title).localeCompare(String(b.title)));
     } else {
       list.sort((a, b) => (a.display_order || 0) - (b.display_order || 0));
     }
@@ -252,27 +279,30 @@
 
   function renderGameRowHtml(g, compact) {
     const isPub = g.status === 'approved';
+    const playsText = Number(g.plays || 0) > 0 ? ` • ${Number(g.plays)} plays` : '';
+    const idAttr = esc(g.id);
     return `
       <div class="admin-game-row">
         <div class="game-row-info">
-          <img class="game-row-thumb" src="${g.thumbnail_url || ''}" alt="${g.title}" loading="lazy">
+          <img class="game-row-thumb" src="${safeThumb(g.thumbnail_url)}" alt="${esc(g.title)}" loading="lazy" onerror="this.onerror=null;this.src=window.HIDAMES_CATALOG.FALLBACK_THUMB;">
           <div>
-            <div class="game-row-title">${g.title} ${g.is_featured ? '★' : ''}</div>
+            <div class="game-row-title">${esc(g.title)} ${g.is_featured ? '★' : ''} ${g.is_popular ? '🔥' : ''}</div>
             <div class="game-row-meta">
-              ${g.category} • ${g.source || 'community'} • Order: ${g.display_order || 0}
+              ${esc(g.category)} • ${esc(g.source || 'community')} • Order: ${Number(g.display_order || 0)}${playsText}
             </div>
           </div>
         </div>
         <div class="game-row-actions">
-          <span class="pill pill-${g.status}">${isPub ? 'Published' : g.status}</span>
+          <span class="pill pill-${esc(g.status)}">${isPub ? 'Published' : esc(g.status)}</span>
           ${!compact ? `
-            <button type="button" class="btn-outline" onclick="adminTogglePublish('${g.id}', '${isPub ? 'draft' : 'approved'}')">${isPub ? 'Unpublish' : 'Publish'}</button>
-            <button type="button" class="btn-outline" onclick="adminToggleFeatured('${g.id}', ${!g.is_featured})">${g.is_featured ? 'Unfeature' : 'Feature'}</button>
-            <button type="button" class="btn-outline" onclick="adminPreview('${g.title.replace(/'/g, '')}', '${g.game_url}')">Preview</button>
-            <button type="button" class="btn-outline" onclick="adminEditGame('${g.id}')">Edit</button>
-            <button type="button" class="btn-danger" onclick="adminAskDelete('${g.id}', '${g.title.replace(/'/g, '')}')">Delete</button>
+            <button type="button" class="btn-outline" onclick="adminTogglePublish('${idAttr}', '${isPub ? 'draft' : 'approved'}')">${isPub ? 'Unpublish' : 'Publish'}</button>
+            <button type="button" class="btn-outline" onclick="adminToggleFeatured('${idAttr}', ${!g.is_featured})">${g.is_featured ? 'Unfeature' : 'Feature'}</button>
+            <button type="button" class="btn-outline" onclick="adminTogglePopular('${idAttr}', ${!g.is_popular})">${g.is_popular ? 'Unmark Hot' : 'Mark Hot'}</button>
+            <button type="button" class="btn-outline" onclick="adminPreviewById('${idAttr}')">Preview</button>
+            <button type="button" class="btn-outline" onclick="adminEditGame('${idAttr}')">Edit</button>
+            <button type="button" class="btn-danger" onclick="adminAskDeleteById('${idAttr}')">Delete</button>
           ` : `
-            <button type="button" class="btn-outline" onclick="adminEditGame('${g.id}')">Edit</button>
+            <button type="button" class="btn-outline" onclick="adminEditGame('${idAttr}')">Edit</button>
           `}
         </div>
       </div>
@@ -294,6 +324,7 @@
     document.getElementById('fThumbFile').value = '';
     document.getElementById('fStatus').value = game ? game.status : 'approved';
     document.getElementById('fFeatured').checked = game ? Boolean(game.is_featured) : false;
+    document.getElementById('fPopular').checked = game ? Boolean(game.is_popular) : false;
 
     document.getElementById('gameFormModal').classList.remove('hidden');
   }
@@ -321,9 +352,20 @@
       const editId = document.getElementById('editGameId').value;
       const title = document.getElementById('fTitle').value.trim();
       const slug = slugify(document.getElementById('fSlug').value || title);
+      const gameUrl = document.getElementById('fGameUrl').value.trim();
+      const hosting = document.getElementById('fHosting').value;
+
+      if (hosting === 'iframe' && !gameUrl.startsWith('https://')) {
+        throw new Error('External game embed URL must start with https://');
+      }
+
+      const dup = isDuplicateGame(slug, gameUrl, editId || null);
+      if (dup) {
+        throw new Error(`Duplicate entry detected: "${dup.title}" already uses this slug or URL.`);
+      }
+
       const thumbFile = document.getElementById('fThumbFile').files[0];
       let thumbnailUrl = document.getElementById('fThumbUrl').value.trim();
-
       if (thumbFile) {
         thumbnailUrl = await uploadThumbnailIfAny(thumbFile);
       }
@@ -334,21 +376,21 @@
         category: document.getElementById('fCategory').value,
         source: document.getElementById('fSource').value,
         description: document.getElementById('fDesc').value.trim(),
-        hosting_method: document.getElementById('fHosting').value,
+        hosting_method: hosting,
         display_order: Number(document.getElementById('fOrder').value) || 0,
-        game_url: document.getElementById('fGameUrl').value.trim(),
+        game_url: gameUrl,
         thumbnail_url: thumbnailUrl,
         status: document.getElementById('fStatus').value,
         is_featured: document.getElementById('fFeatured').checked,
+        is_popular: document.getElementById('fPopular').checked,
         updated_at: new Date().toISOString()
       };
 
-      // Prevent duplicates on insert
       if (!editId) {
-        const dup = allGames.find(g => g.slug === slug || g.game_url === payload.game_url);
-        if (dup) throw new Error(`Duplicate entry detected: "${dup.title}" already uses this slug or URL.`);
         payload.developer_id = adminUser.id;
-        payload.developer_name = payload.source === 'hidames' ? 'HIDAMES' : (payload.source === 'gamemonetize' ? 'GameMonetize' : 'HIDAMES Admin');
+        payload.developer_name = payload.source === 'hidames'
+          ? 'HIDAMES'
+          : (payload.source === 'gamemonetize' ? 'GameMonetize' : 'HIDAMES Admin');
       }
 
       const { error } = editId
@@ -374,7 +416,7 @@
   };
 
   window.adminTogglePublish = async function (id, nextStatus) {
-    const { error } = await sb.from('games').update({ status: nextStatus }).eq('id', id);
+    const { error } = await sb.from('games').update({ status: nextStatus, updated_at: new Date().toISOString() }).eq('id', id);
     if (error) showToast(error.message, true);
     else {
       showToast(nextStatus === 'approved' ? 'Game published!' : 'Game moved to draft.');
@@ -383,7 +425,7 @@
   };
 
   window.adminToggleFeatured = async function (id, nextVal) {
-    const { error } = await sb.from('games').update({ is_featured: nextVal }).eq('id', id);
+    const { error } = await sb.from('games').update({ is_featured: nextVal, updated_at: new Date().toISOString() }).eq('id', id);
     if (error) showToast(error.message, true);
     else {
       showToast(nextVal ? 'Added to Featured!' : 'Removed from Featured.');
@@ -391,15 +433,28 @@
     }
   };
 
-  window.adminPreview = function (title, url) {
-    document.getElementById('sandboxTitle').textContent = `Isolated Preview: ${title}`;
-    document.getElementById('sandboxFrame').src = url;
+  window.adminTogglePopular = async function (id, nextVal) {
+    const { error } = await sb.from('games').update({ is_popular: nextVal, updated_at: new Date().toISOString() }).eq('id', id);
+    if (error) showToast(error.message, true);
+    else {
+      showToast(nextVal ? 'Marked as Popular / Hot!' : 'Unmarked from Popular.');
+      await refreshAll();
+    }
+  };
+
+  window.adminPreviewById = function (id) {
+    const g = allGames.find(x => x.id === id);
+    if (!g) return;
+    document.getElementById('sandboxTitle').textContent = `Isolated Preview: ${g.title}`;
+    document.getElementById('sandboxFrame').src = g.hosting_method === 'internal' ? `../${g.game_url}` : g.game_url;
     document.getElementById('sandboxPreviewModal').classList.remove('hidden');
   };
 
-  window.adminAskDelete = function (id, title) {
+  window.adminAskDeleteById = function (id) {
+    const g = allGames.find(x => x.id === id);
+    if (!g) return;
     pendingDeleteId = id;
-    document.getElementById('deleteConfirmText').textContent = `Are you sure you want to permanently delete "${title}"?`;
+    document.getElementById('deleteConfirmText').textContent = `Are you sure you want to permanently delete "${g.title}"?`;
     document.getElementById('deleteConfirmModal').classList.remove('hidden');
   };
 
@@ -424,8 +479,14 @@
     const thumbUrl = document.getElementById('gmThumbUrl').value.trim();
     const slug = slugify(title);
 
-    if (allGames.some(g => g.slug === slug || g.game_url === embedUrl)) {
-      showToast('This GameMonetize game is already in your database.', true);
+    if (!embedUrl.startsWith('https://') || !thumbUrl.startsWith('https://')) {
+      showToast('Embed URL and Thumbnail URL must start with https://', true);
+      return;
+    }
+
+    const dup = isDuplicateGame(slug, embedUrl);
+    if (dup) {
+      showToast(`Duplicate skipped: "${dup.title}" is already in your database.`, true);
       return;
     }
 
@@ -452,35 +513,93 @@
     }
   }
 
-  // GameMonetize Feed Importer
+  // GameMonetize Official Feed Importer
+  function buildGmRowPayload(item) {
+    const slug = slugify(item.title);
+    const catSlug = window.HIDAMES_CATALOG.slugifyCategory(item.category, item.tags, item.title);
+    const tagList = String(item.tags || '')
+      .split(',')
+      .map(t => t.trim().toLowerCase())
+      .filter(Boolean);
+
+    return {
+      developer_id: adminUser.id,
+      developer_name: 'GameMonetize',
+      title: String(item.title || 'GameMonetize Game').trim(),
+      slug,
+      category: catSlug,
+      source: 'gamemonetize',
+      hosting_method: 'iframe',
+      game_url: item.url,
+      thumbnail_url: item.thumb || '',
+      description: String(item.description || 'Play directly in your browser on HIDAMES.').trim(),
+      instructions: String(item.instructions || 'Use mouse, keyboard, or touch controls shown in-game.').trim(),
+      mobile_compatible: true,
+      metadata: {
+        provider_id: item.id || null,
+        width: Number(item.width) || 800,
+        height: Number(item.height) || 600,
+        tags: tagList
+      },
+      status: 'approved'
+    };
+  }
+
   async function loadGameMonetizeFeed() {
     const listEl = document.getElementById('gmFeedImportList');
+    const summaryEl = document.getElementById('gmFeedSummary');
+    const importAllBtn = document.getElementById('importAllGmBtn');
+
+    importAllBtn.classList.add('hidden');
+    summaryEl.textContent = '';
     listEl.innerHTML = '<p class="empty-msg">Fetching official GameMonetize feed...</p>';
 
+    const sort = document.getElementById('gmFeedSort').value;
+    const type = document.getElementById('gmFeedType').value;
+    const num = document.getElementById('gmFeedNum').value;
+    const page = Math.max(1, Number(document.getElementById('gmFeedPage').value) || 1);
+    const q = document.getElementById('gmFeedSearch').value.trim();
+
+    const params = new URLSearchParams({ sort, type, num, page: String(page) });
+    if (q) params.set('q', q);
+
     try {
-      const res = await fetch(window.HIDAMES_CONFIG.GAMEMONETIZE_API);
+      const res = await fetch(`${window.HIDAMES_CONFIG.GAMEMONETIZE_API}?${params.toString()}`);
       const data = await res.json();
+
       if (!data.configured) {
-        listEl.innerHTML = '<p class="empty-msg">GAMEMONETIZE_FEED_URL is not configured in Vercel Environment Variables yet.</p>';
+        listEl.innerHTML = '<p class="empty-msg">GAMEMONETIZE_FEED_URL is not configured in Vercel Environment Variables yet. Add your official GameMonetize JSON feed URL (format=0) in Vercel Settings → Environment Variables.</p>';
         return;
       }
 
-      const feedGames = (data.games || []).slice(0, 30);
+      if (data.error) {
+        listEl.innerHTML = `<p class="empty-msg">${esc(data.error)}</p>`;
+        return;
+      }
+
+      const feedGames = Array.isArray(data.games) ? data.games : [];
       if (feedGames.length === 0) {
-        listEl.innerHTML = '<p class="empty-msg">Feed returned 0 games.</p>';
+        listEl.innerHTML = '<p class="empty-msg">Feed returned 0 matching games.</p>';
         return;
       }
 
       window._gmFeedCache = feedGames;
+      const newCount = feedGames.filter(item => !isDuplicateGame(slugify(item.title), item.url)).length;
+      summaryEl.textContent = `Loaded ${feedGames.length} games • ${newCount} new ready to import • ${feedGames.length - newCount} already in database`;
+      if (newCount > 0) importAllBtn.classList.remove('hidden');
+
       listEl.innerHTML = feedGames.map((item, idx) => {
-        const exists = allGames.some(g => g.game_url === item.url || g.slug === slugify(item.title));
+        const exists = Boolean(isDuplicateGame(slugify(item.title), item.url));
+        const mappedCat = window.HIDAMES_CATALOG.normalizeCategoryName(
+          window.HIDAMES_CATALOG.slugifyCategory(item.category, item.tags, item.title)
+        );
         return `
           <div class="admin-game-row">
             <div class="game-row-info">
-              <img class="game-row-thumb" src="${item.thumb || item.image || ''}" alt="${item.title}" loading="lazy">
+              <img class="game-row-thumb" src="${safeThumb(item.thumb)}" alt="${esc(item.title)}" loading="lazy" onerror="this.onerror=null;this.src=window.HIDAMES_CATALOG.FALLBACK_THUMB;">
               <div>
-                <div class="game-row-title">${item.title}</div>
-                <div class="game-row-meta">${item.category || 'Arcade'}</div>
+                <div class="game-row-title">${esc(item.title)}</div>
+                <div class="game-row-meta">${esc(item.category || 'Arcade')} → ${esc(mappedCat)}</div>
               </div>
             </div>
             <div class="game-row-actions">
@@ -493,7 +612,7 @@
         `;
       }).join('');
     } catch (err) {
-      listEl.innerHTML = `<p class="empty-msg">Failed to load feed: ${err.message}</p>`;
+      listEl.innerHTML = `<p class="empty-msg">Failed to load feed: ${esc(err.message)}</p>`;
     }
   }
 
@@ -501,21 +620,13 @@
     const item = window._gmFeedCache && window._gmFeedCache[idx];
     if (!item) return;
 
-    const { error } = await sb.from('games').insert({
-      developer_id: adminUser.id,
-      developer_name: 'GameMonetize',
-      title: String(item.title || 'GameMonetize Game'),
-      slug: slugify(item.title),
-      category: slugify(item.category || 'arcade'),
-      source: 'gamemonetize',
-      hosting_method: 'iframe',
-      game_url: item.url,
-      thumbnail_url: item.thumb || item.image || '',
-      description: String(item.description || 'Play directly in your browser.'),
-      instructions: String(item.instructions || ''),
-      status: 'approved'
-    });
+    const payload = buildGmRowPayload(item);
+    if (isDuplicateGame(payload.slug, payload.game_url)) {
+      showToast('Already imported — skipped duplicate.');
+      return;
+    }
 
+    const { error } = await sb.from('games').insert(payload);
     if (error) showToast(error.message, true);
     else {
       showToast(`Imported "${item.title}"!`);
@@ -524,20 +635,64 @@
     }
   };
 
+  async function importAllNewFromFeed() {
+    const cache = window._gmFeedCache || [];
+    const newPayloads = [];
+    const seenSlugs = new Set();
+    const seenUrls = new Set();
+
+    for (const item of cache) {
+      const payload = buildGmRowPayload(item);
+      if (isDuplicateGame(payload.slug, payload.game_url)) continue;
+      if (seenSlugs.has(payload.slug) || seenUrls.has(payload.game_url.toLowerCase())) continue;
+      seenSlugs.add(payload.slug);
+      seenUrls.add(payload.game_url.toLowerCase());
+      newPayloads.push(payload);
+    }
+
+    if (newPayloads.length === 0) {
+      showToast('All loaded games are already in your database.');
+      return;
+    }
+
+    const btn = document.getElementById('importAllGmBtn');
+    btn.disabled = true;
+    btn.textContent = `Importing ${newPayloads.length}...`;
+
+    try {
+      const { error } = await sb.from('games').insert(newPayloads);
+      if (error) throw error;
+      showToast(`Imported & published ${newPayloads.length} games!`);
+      await refreshAll();
+      await loadGameMonetizeFeed();
+    } catch (err) {
+      showToast(`Bulk import error: ${err.message}`, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Import All New';
+    }
+  }
+
   // Categories Management
   function renderCategoriesList() {
     const el = document.getElementById('adminCategoriesList');
-    el.innerHTML = categories.map(c => `
-      <div class="admin-game-row">
-        <div class="game-row-info">
-          <div style="font-size:20px;">${c.icon || '🎮'}</div>
-          <div>
-            <div class="game-row-title">${c.name}</div>
-            <div class="game-row-meta">Slug: ${c.slug}</div>
+    el.innerHTML = categories.map(c => {
+      const count = allGames.filter(g => g.category === c.slug).length;
+      return `
+        <div class="admin-game-row">
+          <div class="game-row-info">
+            <div style="font-size:20px;">${esc(c.icon || '🎮')}</div>
+            <div>
+              <div class="game-row-title">${esc(c.name)}</div>
+              <div class="game-row-meta">Slug: ${esc(c.slug)} • ${count} games</div>
+            </div>
+          </div>
+          <div class="game-row-actions">
+            <button type="button" class="btn-danger" onclick="adminDeleteCategory('${esc(c.slug)}')">Delete</button>
           </div>
         </div>
-      </div>
-    `).join('');
+      `;
+    }).join('');
   }
 
   async function handleAddCategory(e) {
@@ -560,4 +715,14 @@
       await refreshAll();
     }
   }
+
+  window.adminDeleteCategory = async function (slug) {
+    if (!confirm(`Delete category "${slug}"? Games assigned to this category won't be deleted.`)) return;
+    const { error } = await sb.from('game_categories').delete().eq('slug', slug);
+    if (error) showToast(error.message, true);
+    else {
+      showToast(`Category "${slug}" deleted.`);
+      await refreshAll();
+    }
+  };
 })();

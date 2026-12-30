@@ -1,190 +1,240 @@
 /* ==========================================================================
-   HIDAMES EXPLORE GAMES CONTROLLER
-   Search, 12 Categories, Source Filter, Sort, Pagination, Favorites & Recent
+   HIDAMES - EXPLORE GAMES DYNAMIC CONTROLLER
+   Connects to HIDAMES Originals, Supabase `games` & `game_categories`,
+   and optional official GameMonetize publisher feed.
+   Uses ONLY real play counts / flags — never invents fake numbers.
    ========================================================================== */
 
 document.addEventListener('DOMContentLoaded', async () => {
-  const params = new URLSearchParams(window.location.search);
-
-  const state = {
-    query: params.get('q') || '',
-    category: params.get('category') || 'all',
-    source: params.get('source') || 'all',
-    sort: params.get('sort') || 'popular',
-    pageSize: 12,
-    visibleLimit: 12
-  };
-
+  const catalog = window.HIDAMES_CATALOG;
   const searchInput = document.getElementById('gameSearch');
-  const sortSelect = document.getElementById('sortSelect');
-  const loadMoreBtn = document.getElementById('loadMoreBtn');
-  const resetBtn = document.getElementById('resetFiltersBtn');
+  const sourceFilter = document.getElementById('sourceFilter');
+  const chipsRow = document.getElementById('categoryChipsRow');
+  const statusEl = document.getElementById('catalogStatus');
+  const filteredSection = document.getElementById('filteredSection');
+  const filteredHeading = document.getElementById('filteredHeading');
+  const filteredGrid = document.getElementById('filteredGrid');
+  const noGamesMsg = document.getElementById('noGamesMessage');
+  const curatedSections = document.getElementById('curatedSections');
+  const clearFiltersBtn = document.getElementById('clearFiltersBtn');
 
-  if (searchInput) searchInput.value = state.query;
-  if (sortSelect) sortSelect.value = state.sort;
+  let allGames = [];
+  let categories = [];
+  let selectedCategory = 'all';
 
-  renderCategoryPills(state.category);
-  syncSourceTabs(state.source);
+  // Read initial ?category= or ?q= from URL
+  const urlParams = new URLSearchParams(window.location.search);
+  const initialCat = urlParams.get('category');
+  const initialQ = urlParams.get('q');
+  if (initialCat) selectedCategory = initialCat.toLowerCase();
+  if (initialQ) searchInput.value = initialQ;
 
-  const allGames = await window.HIDAMES_CATALOG.loadAll();
-
-  // Show honest notice if GameMonetize feed URL isn't configured in Vercel
-  const gmStatus = window.HIDAMES_CATALOG._gmStatus;
-  const gmNotice = document.getElementById('gmFeedNotice');
-  if (gmNotice && gmStatus && !gmStatus.configured && (state.source === 'all' || state.source === 'gamemonetize')) {
-    gmNotice.classList.remove('hidden');
+  try {
+    [categories, allGames] = await Promise.all([
+      catalog.loadCategories(),
+      catalog.loadAll()
+    ]);
+  } catch (err) {
+    statusEl.textContent = `Unable to load full catalog: ${err.message}`;
   }
 
-  function renderRecent() {
-    const recentIds = window.HIDAMES_CATALOG.getRecent();
-    const section = document.getElementById('recentSection');
-    const row = document.getElementById('recentRow');
-    if (!section || !row) return;
+  renderStatusLine();
+  renderCategoryChips();
+  renderCuratedSections();
+  applyFilters();
 
-    const recentGames = recentIds
-      .map(id => allGames.find(g => g.id === id))
-      .filter(Boolean)
-      .slice(0, 6);
+  searchInput.addEventListener('input', applyFilters);
+  sourceFilter.addEventListener('change', applyFilters);
+  clearFiltersBtn.addEventListener('click', () => {
+    selectedCategory = 'all';
+    searchInput.value = '';
+    sourceFilter.value = 'all';
+    syncChipActive();
+    applyFilters();
+  });
 
-    if (recentGames.length === 0) {
-      section.classList.add('hidden');
-      return;
-    }
+  function renderStatusLine() {
+    const dbCount = catalog._dbStatus ? catalog._dbStatus.count : 0;
+    const gmCfg = catalog._gmStatus ? catalog._gmStatus.configured : false;
+    const gmCount = catalog._gmStatus ? catalog._gmStatus.count : 0;
 
-    section.classList.remove('hidden');
-    row.innerHTML = recentGames.map(g => window.HIDAMES_CATALOG.renderGameCard(g)).join('');
+    const parts = [`${allGames.length} playable games loaded`];
+    if (dbCount > 0) parts.push(`${dbCount} from Supabase`);
+    if (gmCfg && gmCount > 0) parts.push(`${gmCount} from GameMonetize feed`);
+    else if (!gmCfg) parts.push('GameMonetize feed awaiting Vercel GAMEMONETIZE_FEED_URL');
+
+    statusEl.textContent = parts.join(' • ');
   }
 
-  function applyFilters() {
-    const q = state.query.trim().toLowerCase();
-    const favs = new Set(window.HIDAMES_CATALOG.getFavorites());
-
-    let filtered = allGames.filter(g => {
-      const matchesQ = !q ||
-        g.title.toLowerCase().includes(q) ||
-        g.category.toLowerCase().includes(q) ||
-        g.description.toLowerCase().includes(q) ||
-        (g.tags || []).some(t => t.includes(q));
-
-      const matchesCat = state.category === 'all' ||
-        g.categorySlug === state.category ||
-        (g.tags || []).includes(state.category);
-
-      let matchesSource = true;
-      if (state.source === 'favorites') matchesSource = favs.has(g.id);
-      else if (state.source !== 'all') matchesSource = g.source === state.source;
-
-      return matchesQ && matchesCat && matchesSource;
+  function renderCategoryChips() {
+    const counts = {};
+    allGames.forEach(g => {
+      counts[g.categorySlug] = (counts[g.categorySlug] || 0) + 1;
+      (g.tags || []).forEach(t => {
+        if (t !== g.categorySlug) counts[t] = (counts[t] || 0) + 1;
+      });
     });
 
-    if (state.sort === 'newest') {
-      filtered.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-    } else if (state.sort === 'title') {
-      filtered.sort((a, b) => a.title.localeCompare(b.title));
-    } else {
-      filtered.sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
-    }
+    const chipHtml = [
+      `<button type="button" class="cat-chip ${selectedCategory === 'all' ? 'active' : ''}" data-category="all">All Games (${allGames.length})</button>`,
+      ...categories.map(c => {
+        const count = counts[c.slug] || 0;
+        const active = selectedCategory === c.slug ? 'active' : '';
+        return `<button type="button" class="cat-chip ${active}" data-category="${catalog.escapeHtml(c.slug)}">${catalog.escapeHtml(c.icon)} ${catalog.escapeHtml(c.name)}${count > 0 ? ` (${count})` : ''}</button>`;
+      })
+    ].join('');
 
-    const total = filtered.length;
-    const shown = filtered.slice(0, state.visibleLimit);
-
-    const grid = document.getElementById('exploreGrid');
-    const emptyEl = document.getElementById('noGamesMessage');
-    const countEl = document.getElementById('resultsCount');
-    const loadMoreWrap = document.getElementById('loadMoreWrap');
-
-    if (countEl) {
-      countEl.textContent = `Showing ${shown.length} of ${total} game${total === 1 ? '' : 's'}`;
-    }
-
-    if (total === 0) {
-      grid.innerHTML = '';
-      emptyEl.classList.remove('hidden');
-      loadMoreWrap.classList.add('hidden');
-    } else {
-      emptyEl.classList.add('hidden');
-      grid.innerHTML = shown.map(g => window.HIDAMES_CATALOG.renderGameCard(g)).join('');
-      loadMoreWrap.classList.toggle('hidden', shown.length >= total);
-    }
-  }
-
-  function renderCategoryPills(activeSlug) {
-    const container = document.getElementById('categoryPills');
-    if (!container) return;
-
-    const allBtn = `<button type="button" class="cat-pill ${activeSlug === 'all' ? 'active' : ''}" data-cat="all">All Categories</button>`;
-    const catBtns = window.HIDAMES_CATALOG.CATEGORIES.map(c => `
-      <button type="button" class="cat-pill ${activeSlug === c.slug ? 'active' : ''}" data-cat="${c.slug}">${c.icon} ${c.name}</button>
-    `).join('');
-
-    container.innerHTML = allBtn + catBtns;
-    container.querySelectorAll('.cat-pill').forEach(btn => {
+    chipsRow.innerHTML = chipHtml;
+    chipsRow.querySelectorAll('.cat-chip').forEach(btn => {
       btn.addEventListener('click', () => {
-        state.category = btn.dataset.cat;
-        state.visibleLimit = state.pageSize;
-        container.querySelectorAll('.cat-pill').forEach(b => b.classList.toggle('active', b === btn));
+        selectedCategory = btn.dataset.category || 'all';
+        syncChipActive();
         applyFilters();
       });
     });
   }
 
-  function syncSourceTabs(activeSource) {
-    document.querySelectorAll('#sourceTabs .source-tab').forEach(tab => {
-      tab.classList.toggle('active', tab.dataset.source === activeSource);
+  function syncChipActive() {
+    chipsRow.querySelectorAll('.cat-chip').forEach(btn => {
+      btn.classList.toggle('active', (btn.dataset.category || 'all') === selectedCategory);
     });
   }
 
-  document.querySelectorAll('#sourceTabs .source-tab').forEach(tab => {
-    tab.addEventListener('click', () => {
-      state.source = tab.dataset.source;
-      state.visibleLimit = state.pageSize;
-      syncSourceTabs(state.source);
-      if (gmNotice && gmStatus && !gmStatus.configured) {
-        gmNotice.classList.toggle('hidden', state.source !== 'all' && state.source !== 'gamemonetize');
+  function renderSection(gridId, sectionId, items, emptyMessage = '') {
+    const section = document.getElementById(sectionId);
+    const grid = document.getElementById(gridId);
+    if (!section || !grid) return;
+
+    if (!items || items.length === 0) {
+      if (emptyMessage) {
+        section.classList.remove('hidden');
+        grid.innerHTML = `<p class="empty-catalog-msg" style="grid-column:1/-1;">${catalog.escapeHtml(emptyMessage)}</p>`;
+      } else {
+        section.classList.add('hidden');
       }
-      applyFilters();
-    });
-  });
+      return;
+    }
 
-  if (searchInput) {
-    searchInput.addEventListener('input', () => {
-      state.query = searchInput.value;
-      state.visibleLimit = state.pageSize;
-      applyFilters();
+    section.classList.remove('hidden');
+    grid.innerHTML = items.map(g => catalog.renderGameCard(g)).join('');
+  }
+
+  function renderCuratedSections() {
+    // 1. Featured Games
+    const featured = allGames.filter(g => g.featured);
+    renderSection('featuredGrid', 'featuredSection', featured.slice(0, 8));
+
+    // 2. Most Popular Games (admin-marked popular + real plays sorted descending)
+    const popular = [...allGames]
+      .filter(g => g.isPopular || g.featured || g.plays > 0)
+      .sort((a, b) => (b.plays - a.plays) || (Number(b.isPopular) - Number(a.isPopular)) || (Number(b.featured) - Number(a.featured)));
+    const popNote = document.getElementById('popularNote');
+    if (popNote) {
+      const hasRealPlays = allGames.some(g => g.plays > 0);
+      popNote.textContent = hasRealPlays
+        ? 'Ranked by verified plays & featured picks'
+        : 'Curated picks — real play counts appear as players play';
+    }
+    renderSection('popularGrid', 'popularSection', popular.slice(0, 8));
+
+    // 3. Trending Games (recently added + hot flagged)
+    const trending = [...allGames]
+      .sort((a, b) => {
+        const aScore = (a.isPopular ? 2 : 0) + (a.isNew ? 1 : 0);
+        const bScore = (b.isPopular ? 2 : 0) + (b.isNew ? 1 : 0);
+        if (bScore !== aScore) return bScore - aScore;
+        return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+      });
+    renderSection('trendingGrid', 'trendingSection', trending.slice(0, 8));
+
+    // 4. Most Played Games (STRICTLY real play counts from Supabase)
+    const withRealPlays = [...allGames]
+      .filter(g => g.plays > 0)
+      .sort((a, b) => b.plays - a.plays);
+    const mpNote = document.getElementById('mostPlayedNote');
+    if (withRealPlays.length > 0) {
+      if (mpNote) mpNote.textContent = 'Live rankings from Supabase play counter';
+      renderSection('mostPlayedGrid', 'mostPlayedSection', withRealPlays.slice(0, 8));
+    } else {
+      if (mpNote) mpNote.textContent = 'No play counts recorded yet (no fake data shown)';
+      renderSection('mostPlayedGrid', 'mostPlayedSection', [], 'Play counts will appear here automatically once visitors launch published games stored in Supabase.');
+    }
+
+    // 5. Recently Added
+    const recent = [...allGames]
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    renderSection('recentGrid', 'recentSection', recent.slice(0, 8));
+
+    // 6. Browse by Category
+    const catGrid = document.getElementById('browseCategoriesGrid');
+    const counts = {};
+    allGames.forEach(g => {
+      counts[g.categorySlug] = (counts[g.categorySlug] || 0) + 1;
+      (g.tags || []).forEach(t => {
+        if (t !== g.categorySlug) counts[t] = (counts[t] || 0) + 1;
+      });
+    });
+
+    catGrid.innerHTML = categories.map(c => {
+      const count = counts[c.slug] || 0;
+      return `
+        <button type="button" class="browse-cat-card" data-browse-cat="${catalog.escapeHtml(c.slug)}">
+          <span class="browse-cat-icon">${catalog.escapeHtml(c.icon)}</span>
+          <span class="browse-cat-name">${catalog.escapeHtml(c.name)}</span>
+          <span class="browse-cat-desc">${catalog.escapeHtml(c.desc)}</span>
+          <span class="browse-cat-count">${count} ${count === 1 ? 'game' : 'games'}</span>
+        </button>
+      `;
+    }).join('');
+
+    catGrid.querySelectorAll('.browse-cat-card').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedCategory = btn.dataset.browseCat;
+        syncChipActive();
+        applyFilters();
+        filteredSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
     });
   }
 
-  if (sortSelect) {
-    sortSelect.addEventListener('change', () => {
-      state.sort = sortSelect.value;
-      applyFilters();
+  function applyFilters() {
+    const q = searchInput.value.trim().toLowerCase();
+    const src = sourceFilter.value;
+    const isFiltering = Boolean(q) || selectedCategory !== 'all' || src !== 'all';
+
+    if (!isFiltering) {
+      filteredSection.classList.add('hidden');
+      curatedSections.classList.remove('hidden');
+      return;
+    }
+
+    const matches = allGames.filter(g => {
+      const matchesCat = selectedCategory === 'all' ||
+        g.categorySlug === selectedCategory ||
+        (Array.isArray(g.tags) && g.tags.includes(selectedCategory));
+      const matchesSrc = src === 'all' || g.source === src;
+      const matchesQ = !q ||
+        g.title.toLowerCase().includes(q) ||
+        g.description.toLowerCase().includes(q) ||
+        g.category.toLowerCase().includes(q) ||
+        (Array.isArray(g.tags) && g.tags.some(t => t.includes(q)));
+      return matchesCat && matchesSrc && matchesQ;
     });
+
+    curatedSections.classList.add('hidden');
+    filteredSection.classList.remove('hidden');
+
+    const catObj = categories.find(c => c.slug === selectedCategory);
+    filteredHeading.textContent = catObj
+      ? `${catObj.name} Games (${matches.length})`
+      : `Matching Games (${matches.length})`;
+
+    if (matches.length === 0) {
+      filteredGrid.innerHTML = '';
+      noGamesMsg.classList.remove('hidden');
+    } else {
+      noGamesMsg.classList.add('hidden');
+      filteredGrid.innerHTML = matches.map(g => catalog.renderGameCard(g)).join('');
+    }
   }
-
-  if (loadMoreBtn) {
-    loadMoreBtn.addEventListener('click', () => {
-      state.visibleLimit += state.pageSize;
-      applyFilters();
-    });
-  }
-
-  if (resetBtn) {
-    resetBtn.addEventListener('click', () => {
-      state.query = '';
-      state.category = 'all';
-      state.source = 'all';
-      state.visibleLimit = state.pageSize;
-      if (searchInput) searchInput.value = '';
-      syncSourceTabs('all');
-      renderCategoryPills('all');
-      applyFilters();
-    });
-  }
-
-  document.addEventListener('hidames:favorites-changed', () => {
-    if (state.source === 'favorites') applyFilters();
-  });
-
-  renderRecent();
-  applyFilters();
 });

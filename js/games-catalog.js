@@ -2,12 +2,18 @@
    HIDAMES CENTRALIZED GAME CATALOG
    Unified schema across:
    1. HIDAMES Originals (Ludo, Snakes & Ladders, Puzzle Studio)
-   2. GameMonetize Partner Feed (Official Publisher JSON Feed via /api/gamemonetize)
-   3. Community Developer Games (Approved via Supabase)
+   2. Published Games in Supabase (Admin-curated, GameMonetize & Community)
+   3. Optional Live GameMonetize Partner Feed (/api/gamemonetize)
+   Honest metrics: uses ONLY genuine play counts from Supabase or verified
+   provider metadata. Never invents fake player counts or ratings.
    ========================================================================== */
 
 (function () {
-  function svgThumb(bg1, bg2, emoji, title) {
+  function svgThumb(bg1, bg2, emoji, title, subtitle = 'HIDAMES ORIGINAL') {
+    const safeTitle = String(title || 'GAME')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
       <defs>
         <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
@@ -18,23 +24,29 @@
       <rect width="640" height="400" fill="url(#g)"/>
       <circle cx="320" cy="170" r="88" fill="rgba(213,173,101,0.14)" stroke="#d5ad65" stroke-width="2"/>
       <text x="320" y="196" font-size="82" text-anchor="middle">${emoji}</text>
-      <text x="320" y="318" font-family="Arial, sans-serif" font-weight="900" font-size="30" fill="#ffffff" text-anchor="middle" letter-spacing="2">${title}</text>
-      <text x="320" y="352" font-family="Arial, sans-serif" font-weight="700" font-size="13" fill="#d5ad65" text-anchor="middle" letter-spacing="4">HIDAMES ORIGINAL</text>
+      <text x="320" y="318" font-family="Arial, sans-serif" font-weight="900" font-size="28" fill="#ffffff" text-anchor="middle" letter-spacing="2">${safeTitle}</text>
+      <text x="320" y="352" font-family="Arial, sans-serif" font-weight="700" font-size="13" fill="#d5ad65" text-anchor="middle" letter-spacing="4">${subtitle}</text>
     </svg>`;
     return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
   }
 
+  const FALLBACK_THUMB = svgThumb('#17171b', '#0c0c0e', '🎮', 'HIDAMES GAME', 'PLAY ONLINE');
+
   const CATEGORIES = [
     { slug: 'action', name: 'Action', icon: '⚡', desc: 'Fast-paced combat and reflex challenges.' },
     { slug: 'adventure', name: 'Adventure', icon: '🧭', desc: 'Explore worlds and uncover quests.' },
-    { slug: 'arcade', name: 'Arcade', icon: '🕹️', desc: 'Classic high-score arcade hits.' },
     { slug: 'racing', name: 'Racing', icon: '🏎️', desc: 'High-speed tracks and drift challenges.' },
+    { slug: 'sports', name: 'Sports', icon: '🏅', desc: 'Basketball, cricket, tennis & athletics.' },
+    { slug: 'football', name: 'Football', icon: '⚽', desc: 'Soccer matches, free kicks & tournaments.' },
+    { slug: 'shooting', name: 'Shooting', icon: '🎯', desc: 'Aim, tactical shooters & target battles.' },
     { slug: 'puzzle', name: 'Puzzle', icon: '🧩', desc: 'Brain teasers, logic & image puzzles.' },
-    { slug: 'sports', name: 'Sports', icon: '⚽', desc: 'Football, basketball, cricket & more.' },
+    { slug: 'multiplayer', name: 'Multiplayer', icon: '🌐', desc: 'Real-time rooms with friends online.' },
+    { slug: 'arcade', name: 'Arcade', icon: '🕹️', desc: 'Classic high-score arcade hits.' },
     { slug: 'strategy', name: 'Strategy', icon: '♟️', desc: 'Tactical planning and smart moves.' },
-    { slug: 'multiplayer', name: 'Multiplayer', icon: '🌐', desc: 'Real-time rooms with voice talk.' },
-    { slug: 'two-player', name: 'Two Player', icon: '👥', desc: 'Pass & play or criss-cross duels.' },
     { slug: 'casual', name: 'Casual', icon: '✨', desc: 'Quick, relaxing pick-up-and-play fun.' },
+    { slug: 'brain-games', name: 'Brain Games', icon: '🧠', desc: 'Memory, math, trivia & mind challenges.' },
+    { slug: 'kids-games', name: 'Kids Games', icon: '🎈', desc: 'Fun, family-friendly browser games.' },
+    { slug: 'two-player', name: 'Two Player', icon: '👥', desc: 'Pass & play or criss-cross duels.' },
     { slug: 'board-games', name: 'Board Games', icon: '🎲', desc: 'Classic tabletop favorites online.' },
     { slug: 'simulation', name: 'Simulation', icon: '🛠️', desc: 'Build, manage, and simulate worlds.' }
   ];
@@ -43,86 +55,108 @@
   const ORIGINALS = [
     {
       id: 'hidames-ludo',
+      dbId: null,
       title: 'HIDAMES Ludo',
-      description: 'Play classic Ludo King style matches with 2–4 players, team modes, criss-cross colors, smart AI, online rooms, and live voice talk.',
+      description: 'Play classic Ludo matches with 2–4 players, team modes, criss-cross colors, multi-player rankings, smart AI, and online rooms.',
       instructions: 'Roll a 6 to release a token. Land on opponents to capture them. Reach the center home with an exact roll.',
       category: 'Board Games',
       categorySlug: 'board-games',
-      tags: ['board-games', 'multiplayer', 'two-player', 'strategy'],
+      tags: ['board-games', 'multiplayer', 'two-player', 'strategy', 'casual'],
       thumbnail: svgThumb('#1a1410', '#0c0c0e', '🎲', 'LUDO'),
       source: 'hidames',
       sourceLabel: 'HIDAMES Original',
       hostingMethod: 'internal',
       playUrl: 'ludo.html',
-      status: 'published',
+      status: 'approved',
       featured: true,
+      isPopular: true,
       isNew: false,
-      popularity: 995,
+      plays: 0,
+      hasVerifiedPlays: false,
       createdAt: '2026-11-18'
     },
     {
       id: 'hidames-snakes',
+      dbId: null,
       title: 'HIDAMES Snakes & Ladders',
-      description: 'Climb ladders, dodge snakes, and race to 100 in Classic or Random Fair Board layouts with AI, online rooms, and voice chat.',
+      description: 'Climb ladders, dodge snakes, and race to 100 with full classic rules, Random Fair Board option, AI opponents, and rankings.',
       instructions: 'Roll the dice to climb from 1 to 100. Ladders boost you upward; snake heads slide you down.',
       category: 'Board Games',
       categorySlug: 'board-games',
-      tags: ['board-games', 'multiplayer', 'two-player', 'casual'],
+      tags: ['board-games', 'multiplayer', 'two-player', 'casual', 'kids-games'],
       thumbnail: svgThumb('#121f18', '#0c0c0e', '🐍', 'SNAKES & LADDERS'),
       source: 'hidames',
       sourceLabel: 'HIDAMES Original',
       hostingMethod: 'internal',
       playUrl: 'snakes.html',
-      status: 'published',
+      status: 'approved',
       featured: true,
+      isPopular: true,
       isNew: true,
-      popularity: 960,
+      plays: 0,
+      hasVerifiedPlays: false,
       createdAt: '2026-12-26'
     },
     {
       id: 'hidames-puzzle',
+      dbId: null,
       title: 'HIDAMES Puzzle Studio',
-      description: 'Solve infinite random image puzzles from Lorem Picsum or generate custom AI art puzzles with Easy, Medium, and Hard grids.',
+      description: 'Solve infinite random image puzzles across Easy (3×3), Medium (4×4), and Hard (5×5) levels in Swap or Slide mode.',
       instructions: 'Choose Swap/Drag or Slide mode. Arrange every tile into its matching position to complete the artwork.',
       category: 'Puzzle',
       categorySlug: 'puzzle',
-      tags: ['puzzle', 'casual', 'strategy'],
+      tags: ['puzzle', 'brain-games', 'casual', 'kids-games'],
       thumbnail: svgThumb('#1a1724', '#0c0c0e', '🧩', 'PUZZLE STUDIO'),
       source: 'hidames',
       sourceLabel: 'HIDAMES Original',
       hostingMethod: 'internal',
       playUrl: 'puzzle.html',
-      status: 'published',
+      status: 'approved',
       featured: true,
+      isPopular: true,
       isNew: true,
-      popularity: 940,
+      plays: 0,
+      hasVerifiedPlays: false,
       createdAt: '2026-12-26'
     }
   ];
 
-  function slugifyCategory(cat) {
-    const raw = String(cat || 'arcade').trim().toLowerCase();
-    const map = {
-      'action': 'action',
-      'adventure': 'adventure',
-      'arcade': 'arcade',
-      'racing': 'racing',
-      'puzzle': 'puzzle',
-      'puzzles': 'puzzle',
-      'sports': 'sports',
-      'strategy': 'strategy',
-      'multiplayer': 'multiplayer',
-      '2 player': 'two-player',
-      'two player': 'two-player',
-      '2-player': 'two-player',
-      'casual': 'casual',
-      'board': 'board-games',
-      'board games': 'board-games',
-      'simulation': 'simulation'
-    };
-    if (map[raw]) return map[raw];
-    const match = CATEGORIES.find(c => raw.includes(c.slug) || raw.includes(c.name.toLowerCase()));
-    return match ? match.slug : 'arcade';
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function slugifyCategory(cat, tagsText = '', titleText = '') {
+    const raw = String(cat || '').trim().toLowerCase();
+    const combined = `${raw} ${String(tagsText || '').toLowerCase()} ${String(titleText || '').toLowerCase()}`;
+
+    // Check specific requested categories first
+    if (/\b(football|soccer|penalty|fifa|world cup)\b/.test(combined) && (raw.includes('sport') || raw.includes('football') || raw.includes('soccer'))) {
+      return 'football';
+    }
+    if (raw.includes('football') || raw.includes('soccer')) return 'football';
+    if (raw.includes('shoot') || raw.includes('gun') || raw.includes('sniper') || raw.includes('fps')) return 'shooting';
+    if (raw.includes('brain') || raw.includes('trivia') || raw.includes('quiz') || raw.includes('math') || raw.includes('memory')) return 'brain-games';
+    if (raw.includes('kid') || raw.includes('baby') || raw.includes('girls') || raw.includes('junior') || raw.includes('educational')) return 'kids-games';
+    if (raw.includes('2 player') || raw.includes('two player') || raw.includes('2-player')) return 'two-player';
+    if (raw.includes('board') || raw.includes('ludo') || raw.includes('chess')) return 'board-games';
+    if (raw.includes('driving') || raw.includes('racing') || raw.includes('car')) return 'racing';
+    if (raw.includes('multiplayer') || raw.includes('.io')) return 'multiplayer';
+    if (raw.includes('puzzle')) return 'puzzle';
+    if (raw.includes('sport')) return 'sports';
+    if (raw.includes('strateg')) return 'strategy';
+    if (raw.includes('adventur')) return 'adventure';
+    if (raw.includes('simulat')) return 'simulation';
+    if (raw.includes('casual') || raw.includes('hypercasual')) return 'casual';
+    if (raw.includes('action') || raw.includes('fight')) return 'action';
+    if (raw.includes('arcade') || raw.includes('clicker')) return 'arcade';
+
+    const exact = CATEGORIES.find(c => c.slug === raw || c.name.toLowerCase() === raw);
+    return exact ? exact.slug : 'arcade';
   }
 
   function normalizeCategoryName(slug) {
@@ -131,37 +165,63 @@
   }
 
   function mapGameMonetizeItem(item) {
-    const slug = slugifyCategory(item.category);
-    const id = `gm-${item.id || item.gameID || encodeURIComponent(item.title || '').slice(0, 24)}`;
+    const slug = slugifyCategory(item.category, item.tags, item.title);
+    const rawTags = String(item.tags || '')
+      .split(',')
+      .map(t => t.trim().toLowerCase())
+      .filter(Boolean);
+    const extraTagCats = [];
+    if (rawTags.some(t => t.includes('soccer') || t.includes('football'))) extraTagCats.push('football');
+    if (rawTags.some(t => t.includes('shoot') || t.includes('sniper'))) extraTagCats.push('shooting');
+    if (rawTags.some(t => t.includes('brain') || t.includes('logic') || t.includes('quiz'))) extraTagCats.push('brain-games');
+    if (rawTags.some(t => t.includes('kid') || t.includes('family'))) extraTagCats.push('kids-games');
+    if (rawTags.some(t => t.includes('multiplayer'))) extraTagCats.push('multiplayer');
+    if (rawTags.some(t => t.includes('2 player') || t.includes('2player'))) extraTagCats.push('two-player');
+
+    const safeId = item.id
+      ? `gm-${String(item.id).replace(/[^a-zA-Z0-9_-]/g, '')}`
+      : `gm-${String(item.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32)}`;
+
     return {
-      id,
-      title: String(item.title || 'Partner Game'),
-      description: String(item.description || 'Play this HTML5 partner game directly in your browser.'),
-      instructions: String(item.instructions || 'Use mouse, keyboard, or touch controls shown in-game.'),
+      id: safeId,
+      dbId: null,
+      title: String(item.title || 'Partner Game').trim(),
+      description: String(item.description || 'Play this HTML5 game directly in your browser.').trim(),
+      instructions: String(item.instructions || 'Use mouse, keyboard, or touch controls shown in-game.').trim(),
       category: normalizeCategoryName(slug),
       categorySlug: slug,
-      tags: [slug],
-      thumbnail: String(item.thumb || item.image || ''),
+      tags: Array.from(new Set([slug, ...extraTagCats])),
+      thumbnail: item.thumb && item.thumb.startsWith('https://') ? item.thumb : FALLBACK_THUMB,
       source: 'gamemonetize',
       sourceLabel: 'GameMonetize',
       hostingMethod: 'iframe',
-      embedUrl: String(item.url || ''),
+      embedUrl: String(item.url || '').trim(),
       width: Number(item.width) || 800,
       height: Number(item.height) || 600,
-      status: 'published',
+      status: 'approved',
       featured: false,
+      isPopular: false,
       isNew: false,
-      popularity: 700,
-      createdAt: item.date || '2026-12-01'
+      plays: 0,
+      hasVerifiedPlays: false,
+      createdAt: item.date || null
     };
   }
 
-  function mapCommunityItem(row) {
-    const slug = slugifyCategory(row.category);
+  function mapSupabaseItem(row) {
+    const slug = slugifyCategory(row.category, (row.metadata && row.metadata.tags) || '', row.title);
     const src = row.source || 'community';
     const sourceLabel = src === 'gamemonetize'
       ? 'GameMonetize'
       : (src === 'hidames' ? 'HIDAMES Original' : (row.developer_name ? `By ${row.developer_name}` : 'Community'));
+    const plays = Number(row.plays || 0);
+    const metaTags = row.metadata && Array.isArray(row.metadata.tags)
+      ? row.metadata.tags.map(t => String(t).toLowerCase())
+      : [];
+
+    const createdMs = row.created_at ? Date.parse(row.created_at) : 0;
+    const isRecent = createdMs > 0 && (Date.now() - createdMs) <= 14 * 24 * 60 * 60 * 1000;
+
     return {
       id: row.slug || `comm-${row.id}`,
       dbId: row.id,
@@ -171,8 +231,8 @@
       instructions: row.instructions || '',
       category: normalizeCategoryName(slug),
       categorySlug: slug,
-      tags: [slug, row.mobile_compatible ? 'casual' : ''].filter(Boolean),
-      thumbnail: row.thumbnail_url || svgThumb('#18181f', '#0c0c0e', '🎮', row.title),
+      tags: Array.from(new Set([slug, ...metaTags])),
+      thumbnail: row.thumbnail_url || svgThumb('#18181f', '#0c0c0e', '🎮', row.title, sourceLabel.toUpperCase()),
       source: src,
       sourceLabel,
       hostingMethod: row.hosting_method || 'iframe',
@@ -180,10 +240,12 @@
       embedUrl: row.hosting_method === 'internal' ? '' : (row.game_url || ''),
       status: row.status || 'approved',
       featured: Boolean(row.is_featured),
-      isNew: true,
+      isPopular: Boolean(row.is_popular),
+      isNew: isRecent,
       displayOrder: Number(row.display_order || 0),
-      popularity: Number(row.plays || 500) + (row.is_popular ? 300 : 0) + (row.is_featured ? 150 : 0),
-      createdAt: row.created_at || '2026-12-27'
+      plays,
+      hasVerifiedPlays: plays > 0,
+      createdAt: row.created_at || null
     };
   }
 
@@ -202,45 +264,64 @@
   window.HIDAMES_CATALOG = {
     CATEGORIES,
     ORIGINALS,
+    FALLBACK_THUMB,
+    slugifyCategory,
+    normalizeCategoryName,
+    escapeHtml,
     _cachedAll: null,
+    _cachedCategories: null,
     _gmStatus: { configured: false, count: 0, error: null },
-    _communityStatus: { configured: false, count: 0, error: null },
+    _dbStatus: { configured: false, count: 0, error: null },
+
+    async loadCategories(forceRefresh = false) {
+      if (this._cachedCategories && !forceRefresh) return this._cachedCategories;
+
+      await window.HIDAMES_AUTH.ensureConfig();
+      const sb = window.HIDAMES_AUTH.getClient();
+      if (sb) {
+        try {
+          const { data, error } = await sb
+            .from('game_categories')
+            .select('*')
+            .order('display_order', { ascending: true });
+          if (!error && Array.isArray(data) && data.length > 0) {
+            this._cachedCategories = data.map(c => ({
+              slug: c.slug,
+              name: c.name,
+              icon: c.icon || '🎮',
+              desc: c.description || ''
+            }));
+            return this._cachedCategories;
+          }
+        } catch (e) {}
+      }
+
+      this._cachedCategories = CATEGORIES;
+      return this._cachedCategories;
+    },
 
     async loadAll(forceRefresh = false) {
       if (this._cachedAll && !forceRefresh) return this._cachedAll;
 
       const byId = new Map();
+      const seenUrls = new Set();
       const seenTitles = new Set();
 
-      ORIGINALS.forEach(g => {
+      function registerGame(g) {
+        if (!g || !g.title) return;
+        const normTitle = g.title.trim().toLowerCase();
+        const normUrl = String(g.embedUrl || g.playUrl || '').trim().toLowerCase();
+        if (byId.has(g.id) || seenTitles.has(normTitle)) return;
+        if (normUrl && seenUrls.has(normUrl)) return;
         byId.set(g.id, g);
-        seenTitles.add(g.title.toLowerCase());
-      });
-
-      // 1. Official GameMonetize Feed via Vercel Serverless Proxy
-      try {
-        const res = await fetch(window.HIDAMES_CONFIG.GAMEMONETIZE_API, { cache: 'default' });
-        if (res.ok) {
-          const payload = await res.json();
-          const list = Array.isArray(payload.games) ? payload.games : [];
-          this._gmStatus = {
-            configured: Boolean(payload.configured),
-            count: list.length,
-            error: payload.error || null
-          };
-          list.forEach(raw => {
-            const g = mapGameMonetizeItem(raw);
-            if (g.embedUrl && !byId.has(g.id) && !seenTitles.has(g.title.toLowerCase())) {
-              byId.set(g.id, g);
-              seenTitles.add(g.title.toLowerCase());
-            }
-          });
-        }
-      } catch (e) {
-        this._gmStatus = { configured: false, count: 0, error: 'Feed endpoint unreachable' };
+        seenTitles.add(normTitle);
+        if (normUrl) seenUrls.add(normUrl);
       }
 
-      // 2. Published/Approved Games from Supabase (Admin-curated, GameMonetize & Community)
+      // 1. HIDAMES Originals
+      ORIGINALS.forEach(registerGame);
+
+      // 2. Published/Approved Games from Supabase (primary persisted source)
       await window.HIDAMES_AUTH.ensureConfig();
       const sb = window.HIDAMES_AUTH.getClient();
       if (sb) {
@@ -251,26 +332,65 @@
             .eq('status', 'approved')
             .order('display_order', { ascending: true })
             .order('created_at', { ascending: false })
-            .limit(200);
+            .limit(300);
           if (!error && Array.isArray(data)) {
-            this._communityStatus = { configured: true, count: data.length, error: null };
-            data.forEach(row => {
-              const g = mapCommunityItem(row);
-              if (!byId.has(g.id) && !seenTitles.has(g.title.toLowerCase())) {
-                byId.set(g.id, g);
-                seenTitles.add(g.title.toLowerCase());
-              }
-            });
+            this._dbStatus = { configured: true, count: data.length, error: null };
+            data.forEach(row => registerGame(mapSupabaseItem(row)));
           } else {
-            this._communityStatus = { configured: true, count: 0, error: error ? error.message : null };
+            this._dbStatus = { configured: true, count: 0, error: error ? error.message : null };
           }
         } catch (e) {
-          this._communityStatus = { configured: true, count: 0, error: e.message };
+          this._dbStatus = { configured: true, count: 0, error: e.message };
         }
+      }
+
+      // 3. Official GameMonetize Partner Feed via Vercel Serverless Proxy (if configured)
+      try {
+        const res = await fetch(`${window.HIDAMES_CONFIG.GAMEMONETIZE_API}?num=60&sort=popular&type=html5`, { cache: 'default' });
+        if (res.ok) {
+          const payload = await res.json();
+          const list = Array.isArray(payload.games) ? payload.games : [];
+          this._gmStatus = {
+            configured: Boolean(payload.configured),
+            count: list.length,
+            error: payload.error || null
+          };
+          list.forEach(raw => {
+            const g = mapGameMonetizeItem(raw);
+            if (g.embedUrl) registerGame(g);
+          });
+        }
+      } catch (e) {
+        this._gmStatus = { configured: false, count: 0, error: 'Feed endpoint unreachable' };
       }
 
       this._cachedAll = Array.from(byId.values());
       return this._cachedAll;
+    },
+
+    async recordPlay(game) {
+      if (!game) return null;
+      this.recordRecent(game.id);
+      if (!game.dbId) return null;
+
+      // Prevent duplicate increments within the same tab session
+      const sessionKey = `hidames_played_${game.dbId}`;
+      try {
+        if (sessionStorage.getItem(sessionKey)) return null;
+        sessionStorage.setItem(sessionKey, '1');
+      } catch (e) {}
+
+      const sb = window.HIDAMES_AUTH && window.HIDAMES_AUTH.getClient();
+      if (!sb) return null;
+      try {
+        const { data, error } = await sb.rpc('increment_game_plays', { target_game_id: game.dbId });
+        if (!error && typeof data === 'number') {
+          game.plays = data;
+          game.hasVerifiedPlays = data > 0;
+          return data;
+        }
+      } catch (e) {}
+      return null;
     },
 
     getPlayHref(game) {
@@ -307,27 +427,43 @@
       localStorage.setItem(STORAGE_RECENT, JSON.stringify(recent.slice(0, 24)));
     },
 
+    formatPlays(plays) {
+      const n = Number(plays || 0);
+      if (n <= 0) return '';
+      if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M plays`;
+      if (n >= 1000) return `${(n / 1000).toFixed(1)}K plays`;
+      return `${n} ${n === 1 ? 'play' : 'plays'}`;
+    },
+
     renderGameCard(game) {
       const href = this.getPlayHref(game);
       const isFav = this.isFavorite(game.id);
+      const safeTitle = escapeHtml(game.title);
+      const safeDesc = escapeHtml(game.description);
+      const safeCat = escapeHtml(game.category);
+      const safeSource = escapeHtml(game.sourceLabel);
+      const safeThumb = escapeHtml(game.thumbnail || FALLBACK_THUMB);
+      const playsText = this.formatPlays(game.plays);
+
       return `
-        <article class="game-card" data-id="${game.id}" data-category="${game.categorySlug}" data-source="${game.source}">
+        <article class="game-card" data-id="${escapeHtml(game.id)}" data-category="${escapeHtml(game.categorySlug)}" data-source="${escapeHtml(game.source)}">
           <div class="game-thumb-wrap">
-            <img src="${game.thumbnail}" alt="${game.title}" loading="lazy" decoding="async">
-            <span class="game-source-pill">${game.sourceLabel}</span>
+            <img src="${safeThumb}" alt="${safeTitle}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src=window.HIDAMES_CATALOG.FALLBACK_THUMB;">
+            <span class="game-source-pill">${safeSource}</span>
             ${game.isNew ? '<span class="game-new-pill">NEW</span>' : ''}
-            <button type="button" class="fav-toggle-btn ${isFav ? 'active' : ''}" data-fav-id="${game.id}" aria-label="Toggle favorite" title="Favorite">
+            <button type="button" class="fav-toggle-btn ${isFav ? 'active' : ''}" data-fav-id="${escapeHtml(game.id)}" aria-label="Toggle favorite" title="Favorite">
               ${isFav ? '♥' : '♡'}
             </button>
           </div>
           <div class="game-card-body">
             <div class="game-card-meta">
-              <span class="game-cat-label">${game.category}</span>
+              <span class="game-cat-label">${safeCat}</span>
+              ${playsText ? `<span class="game-plays-label">${escapeHtml(playsText)}</span>` : ''}
             </div>
-            <h3 class="game-card-title">${game.title}</h3>
-            <p class="game-card-desc">${game.description}</p>
+            <h3 class="game-card-title">${safeTitle}</h3>
+            <p class="game-card-desc">${safeDesc}</p>
             <div class="game-card-actions">
-              <a href="${href}" class="btn-gold" data-play-id="${game.id}">Play Now</a>
+              <a href="${href}" class="btn-gold" data-play-id="${escapeHtml(game.id)}">Play Now</a>
             </div>
           </div>
         </article>

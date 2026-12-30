@@ -179,11 +179,34 @@
           <div class="card-box">
             <div class="card-head">
               <h2>Import from Official GameMonetize Publisher Feed</h2>
-              <button type="button" class="btn-outline" id="loadGmFeedBtn">↻ Load Feed</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn-outline" id="loadGmFeedBtn">↻ Load Feed</button>
+                <button type="button" class="btn-gold hidden" id="importAllGmBtn">Import All New</button>
+              </div>
             </div>
             <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">
-              Uses your Vercel <code>GAMEMONETIZE_FEED_URL</code> environment variable. Select which games to import and publish into your Supabase database.
+              Uses your Vercel <code>GAMEMONETIZE_FEED_URL</code> environment variable. Duplicates are automatically skipped.
             </p>
+            <div class="toolbar-row">
+              <input type="search" id="gmFeedSearch" placeholder="Filter feed by title, category, or tags...">
+              <select id="gmFeedSort">
+                <option value="popular">Most Popular</option>
+                <option value="hot">Trending / Hot</option>
+                <option value="best">Best Rated</option>
+                <option value="newest">Newest</option>
+              </select>
+              <select id="gmFeedType">
+                <option value="html5">All HTML5</option>
+                <option value="mobile">Mobile Ready</option>
+              </select>
+              <select id="gmFeedNum">
+                <option value="30">30 games</option>
+                <option value="60" selected>60 games</option>
+                <option value="100">100 games</option>
+              </select>
+              <input type="number" id="gmFeedPage" value="1" min="1" max="50" style="max-width:86px;" title="Feed page number">
+            </div>
+            <p id="gmFeedSummary" style="font-size:12px;color:var(--gold);margin-bottom:10px;"></p>
             <div id="gmFeedImportList" class="admin-games-list">
               <p class="empty-msg">Click "Load Feed" to inspect games from your official GameMonetize RSS/JSON feed.</p>
             </div>
@@ -289,8 +312,9 @@
               <option value="rejected">Rejected</option>
             </select>
           </div>
-          <div style="display:flex;align-items:flex-end;padding-bottom:8px;">
-            <label class="check-inline"><input type="checkbox" id="fFeatured"> Featured on Homepage</label>
+          <div style="display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;padding-bottom:8px;">
+            <label class="check-inline"><input type="checkbox" id="fFeatured"> Featured</label>
+            <label class="check-inline"><input type="checkbox" id="fPopular"> Popular</label>
           </div>
         </div>
 

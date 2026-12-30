@@ -48,7 +48,10 @@
         <div class="player-error hidden" id="playerError">
           <h3>Game Unavailable</h3>
           <p id="playerErrorText">This game could not be loaded or is temporarily unavailable.</p>
-          <a href="exploregames.html" class="btn-gold">Browse Other Games</a>
+          <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+            <button type="button" class="btn-outline hidden" id="retryGameBtn">↻ Retry</button>
+            <a href="exploregames.html" class="btn-gold">Browse Other Games</a>
+          </div>
         </div>
 
         <!-- Sandboxed iframe isolates third-party games from main HIDAMES origin -->
@@ -57,7 +60,8 @@
           title="HIDAMES Game Player"
           class="hidden"
           sandbox="allow-scripts allow-same-origin allow-pointer-lock allow-forms allow-popups"
-          allow="autoplay; fullscreen; gamepad"
+          allow="autoplay; fullscreen; gamepad; clipboard-write"
+          allowfullscreen
           loading="eager"
           referrerpolicy="no-referrer-when-downgrade"
         ></iframe>
