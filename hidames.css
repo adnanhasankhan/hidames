@@ -52,7 +52,7 @@
   display: flex;
   gap: 8px;
   max-width: 540px;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
   flex-wrap: wrap;
 }
 
@@ -73,6 +73,24 @@
 .hero-search input:focus {
   border-color: var(--gold);
   box-shadow: 0 0 0 3px rgba(213, 173, 101, 0.12);
+}
+
+.hero-actions-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  max-width: 100%;
+  flex-wrap: nowrap;
+}
+
+.hero-action-divider {
+  color: var(--border-gold);
+  font-size: 20px;
+  font-weight: 300;
+  line-height: 1;
+  user-select: none;
+  flex-shrink: 0;
 }
 
 .hero-cta-row {
@@ -220,8 +238,15 @@
   .hero-search {
     flex-direction: column;
   }
-  .hero-search button {
-    width: 100%;
+  .hero-actions-primary {
+    gap: 8px;
+  }
+  .hero-actions-primary .btn-gold {
+    padding: 9px 12px;
+    font-size: 12px;
+  }
+  .hero-action-divider {
+    font-size: 17px;
   }
   .home-games-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -246,7 +271,13 @@
   .home-cats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .hero-cta-row .btn-gold,
+  .hero-actions-primary {
+    gap: 6px;
+  }
+  .hero-actions-primary .btn-gold {
+    padding: 8px 10px;
+    font-size: 11.5px;
+  }
   .hero-cta-row .btn-outline {
     width: 100%;
   }
