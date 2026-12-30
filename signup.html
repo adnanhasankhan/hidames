@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Create your permanent HIDAMES account to save your level, XP, favourites, and gaming history.">
+  <meta name="theme-color" content="#0c0c0e">
+  <title>Create Account — HIDAMES</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="stylesheet" href="assets/shared.css">
+  <link rel="stylesheet" href="auth.css">
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="nav-inner">
+      <a href="index.html" class="logo" aria-label="HIDAMES">HID<span>AMES</span></a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="index.html">Home</a>
+        <a href="exploregames.html">Explore Games</a>
+        <a href="developers.html">Developers</a>
+        <a href="about.html">About</a>
+      </nav>
+      <div class="nav-actions">
+        <a href="login.html" class="btn-outline">Log In</a>
+        <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open menu" aria-expanded="false">☰</button>
+      </div>
+    </div>
+    <div class="mobile-drawer" id="mobileDrawer">
+      <a href="index.html">Home</a>
+      <a href="exploregames.html">Explore Games</a>
+      <a href="developers.html">Developers</a>
+      <a href="about.html">About</a>
+      <a href="login.html">Log In</a>
+    </div>
+  </header>
+
+  <main class="auth-main">
+    <section class="auth-card">
+      <div class="auth-head">
+        <a href="index.html" class="logo">HID<span>AMES</span></a>
+        <div><span class="auth-badge">Free Player Account</span></div>
+        <h1>Create Account</h1>
+        <p>Save your level, XP, favourites, and gaming progress permanently across devices.</p>
+      </div>
+
+      <div class="backend-notice hidden" id="signupBackendNotice">
+        Supabase backend is not configured. Check <code>js/hidames-config.js</code> or Vercel environment variables.
+      </div>
+
+      <form id="signupForm" novalidate>
+        <div class="form-field">
+          <label for="signupUsername">Username</label>
+          <input type="text" id="signupUsername" required minlength="3" maxlength="24" autocomplete="username" placeholder="e.g. shadow_gamer">
+        </div>
+
+        <div class="form-field">
+          <label for="signupEmail">Email Address</label>
+          <input type="email" id="signupEmail" required autocomplete="email" placeholder="you@example.com">
+        </div>
+
+        <div class="form-field">
+          <label for="signupPassword">Password</label>
+          <div class="password-wrap">
+            <input type="password" id="signupPassword" required minlength="6" autocomplete="new-password" placeholder="Minimum 6 characters">
+            <button type="button" class="eye-toggle-btn" data-toggle-password="signupPassword" aria-label="Show password" aria-pressed="false" title="Show password">
+              <svg class="eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="eye-closed hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="signupConfirm">Confirm Password</label>
+          <div class="password-wrap">
+            <input type="password" id="signupConfirm" required minlength="6" autocomplete="new-password" placeholder="Re-enter your password">
+            <button type="button" class="eye-toggle-btn" data-toggle-password="signupConfirm" aria-label="Show confirm password" aria-pressed="false" title="Show password">
+              <svg class="eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="eye-closed hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <p class="auth-msg" id="signupMsg" role="status" aria-live="polite"></p>
+
+        <button type="submit" class="btn-gold" style="width:100%;" id="signupSubmitBtn">Create Account</button>
+      </form>
+
+      <div class="auth-switch">
+        Already have an account? <a href="login.html">Log in.</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom" style="padding-top:0;">
+        <div class="developer-credit">
+          <span>Follow</span>
+          <a href="https://www.instagram.com/hidamesofficial/" target="_blank" rel="noopener noreferrer" class="developer-link">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="18" cy="6" r="1" fill="currentColor" stroke="none"/>
+            </svg>
+            <span>@hidamesofficial</span>
+          </a>
+        </div>
+        <p class="copyright">© 2026 HIDAMES. All rights reserved.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/hidames-config.js"></script>
+  <script src="js/shared-ui.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      await window.HIDAMES_AUTH.ensureConfig();
+      const configured = window.HIDAMES_AUTH.isConfigured();
+      document.getElementById('signupBackendNotice').classList.toggle('hidden', configured);
+
+      const form = document.getElementById('signupForm');
+      const msg = document.getElementById('signupMsg');
+      const btn = document.getElementById('signupSubmitBtn');
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        msg.className = 'auth-msg';
+
+        const username = document.getElementById('signupUsername').value.trim();
+        const email = document.getElementById('signupEmail').value.trim();
+        const password = document.getElementById('signupPassword').value;
+        const confirm = document.getElementById('signupConfirm').value;
+
+        if (!/^[a-zA-Z0-9_]{3,24}$/.test(username)) {
+          msg.classList.add('error');
+          msg.textContent = 'Username must be 3–24 characters using only letters, numbers, and underscores.';
+          return;
+        }
+        if (!email || !email.includes('@')) {
+          msg.classList.add('error');
+          msg.textContent = 'Please enter a valid email address.';
+          return;
+        }
+        if (password.length < 6) {
+          msg.classList.add('error');
+          msg.textContent = 'Password must be at least 6 characters long.';
+          return;
+        }
+        if (password !== confirm) {
+          msg.classList.add('error');
+          msg.textContent = 'Passwords do not match. Please re-enter them carefully.';
+          return;
+        }
+
+        try {
+          btn.disabled = true;
+          msg.textContent = 'Creating your HIDAMES account...';
+          const result = await window.HIDAMES_AUTH.signUp(email, password, username, username.toLowerCase());
+
+          if (result && result.session) {
+            msg.classList.add('success');
+            msg.textContent = 'Account created! Redirecting to your profile...';
+            window.location.replace('profile.html');
+          } else {
+            msg.classList.add('success');
+            msg.textContent = 'Account created! Please check your email inbox to verify your account, then log in.';
+            form.reset();
+            btn.disabled = false;
+          }
+        } catch (err) {
+          msg.classList.add('error');
+          msg.textContent = err.message || 'Could not create account. Please try again.';
+          btn.disabled = false;
+        }
+      });
+    });
+  </script>
+</body>
+</html>

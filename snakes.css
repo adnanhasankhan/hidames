@@ -813,12 +813,20 @@ body {
 @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-10px); } }
 
 @media (max-width: 540px) {
-  .game-header { padding: 0 10px; height: 56px; }
-  .logo { font-size: 19px; }
+  .game-header { padding: 0 10px; height: 56px; gap: 6px; }
+  .logo { font-size: 17px; letter-spacing: 1.2px; }
   .player-pod { min-width: 142px; padding: 5px 6px; gap: 6px; }
   .avatar-ring { width: 32px; height: 32px; font-size: 14px; }
   .dice { width: 35px; height: 35px; }
   .p-name { font-size: 11px; }
   .board-badge { display: none; }
   .online-choice-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 420px) {
+  .back-btn span { display: none; }
+  .back-btn { padding: 6px 8px; }
+  .icon-btn { width: 31px; height: 31px; font-size: 13px; margin-left: 3px; }
+  .logo { font-size: 16px; }
+  .game-tag { font-size: 7.5px; letter-spacing: 1.4px; }
 }

@@ -1,8 +1,9 @@
 /* ==========================================================================
    HIDAMES - EXPLORE GAMES DYNAMIC CONTROLLER
-   Connects to HIDAMES Originals, Supabase `games` & `game_categories`,
-   and optional official GameMonetize publisher feed.
-   Uses ONLY real play counts / flags — never invents fake numbers.
+   - Loads categories from Supabase `game_categories` (fallback to supported defaults)
+   - Loads approved games from Supabase + HIDAMES Originals + GameMonetize feed
+   - Fetches genuine GameMonetize hot feed for Trending Games; clearly falls back
+     to Recently Added Games when live feed is unconfigured (never fakes rankings)
    ========================================================================== */
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -19,10 +20,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   const clearFiltersBtn = document.getElementById('clearFiltersBtn');
 
   let allGames = [];
+  let trendingGames = [];
   let categories = [];
   let selectedCategory = 'all';
 
-  // Read initial ?category= or ?q= from URL
   const urlParams = new URLSearchParams(window.location.search);
   const initialCat = urlParams.get('category');
   const initialQ = urlParams.get('q');
@@ -34,6 +35,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       catalog.loadCategories(),
       catalog.loadAll()
     ]);
+    trendingGames = await catalog.loadTrending();
   } catch (err) {
     statusEl.textContent = `Unable to load full catalog: ${err.message}`;
   }
@@ -60,8 +62,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const parts = [`${allGames.length} playable games loaded`];
     if (dbCount > 0) parts.push(`${dbCount} from Supabase`);
-    if (gmCfg && gmCount > 0) parts.push(`${gmCount} from GameMonetize feed`);
-    else if (!gmCfg) parts.push('GameMonetize feed awaiting Vercel GAMEMONETIZE_FEED_URL');
+    if (gmCfg && gmCount > 0) parts.push(`${gmCount} from GameMonetize`);
+    else if (!gmCfg) parts.push('Live GameMonetize feed awaiting GAMEMONETIZE_FEED_URL');
 
     statusEl.textContent = parts.join(' • ');
   }
@@ -120,52 +122,30 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function renderCuratedSections() {
-    // 1. Featured Games
-    const featured = allGames.filter(g => g.featured);
-    renderSection('featuredGrid', 'featuredSection', featured.slice(0, 8));
+    // 1. Trending Games (Genuine GameMonetize hot feed OR honest Recently Added label)
+    const tEyebrow = document.getElementById('trendingEyebrow');
+    const tHeading = document.getElementById('trendingHeading');
+    const tNote = document.getElementById('trendingNote');
 
-    // 2. Most Popular Games (admin-marked popular + real plays sorted descending)
-    const popular = [...allGames]
-      .filter(g => g.isPopular || g.featured || g.plays > 0)
-      .sort((a, b) => (b.plays - a.plays) || (Number(b.isPopular) - Number(a.isPopular)) || (Number(b.featured) - Number(a.featured)));
-    const popNote = document.getElementById('popularNote');
-    if (popNote) {
-      const hasRealPlays = allGames.some(g => g.plays > 0);
-      popNote.textContent = hasRealPlays
-        ? 'Ranked by verified plays & featured picks'
-        : 'Curated picks — real play counts appear as players play';
-    }
-    renderSection('popularGrid', 'popularSection', popular.slice(0, 8));
-
-    // 3. Trending Games (recently added + hot flagged)
-    const trending = [...allGames]
-      .sort((a, b) => {
-        const aScore = (a.isPopular ? 2 : 0) + (a.isNew ? 1 : 0);
-        const bScore = (b.isPopular ? 2 : 0) + (b.isNew ? 1 : 0);
-        if (bScore !== aScore) return bScore - aScore;
-        return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
-      });
-    renderSection('trendingGrid', 'trendingSection', trending.slice(0, 8));
-
-    // 4. Most Played Games (STRICTLY real play counts from Supabase)
-    const withRealPlays = [...allGames]
-      .filter(g => g.plays > 0)
-      .sort((a, b) => b.plays - a.plays);
-    const mpNote = document.getElementById('mostPlayedNote');
-    if (withRealPlays.length > 0) {
-      if (mpNote) mpNote.textContent = 'Live rankings from Supabase play counter';
-      renderSection('mostPlayedGrid', 'mostPlayedSection', withRealPlays.slice(0, 8));
+    if (catalog._trendingStatus && catalog._trendingStatus.live && trendingGames.length > 0) {
+      tEyebrow.textContent = 'GAMEMONETIZE HOT FEED';
+      tHeading.textContent = 'Trending Games';
+      tNote.textContent = catalog._trendingStatus.sourceLabel;
+      renderSection('trendingGrid', 'trendingSection', trendingGames.slice(0, 10));
     } else {
-      if (mpNote) mpNote.textContent = 'No play counts recorded yet (no fake data shown)';
-      renderSection('mostPlayedGrid', 'mostPlayedSection', [], 'Play counts will appear here automatically once visitors launch published games stored in Supabase.');
+      const fallbackRecent = [...allGames]
+        .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+      tEyebrow.textContent = 'RECENTLY ADDED';
+      tHeading.textContent = 'Latest Games';
+      tNote.textContent = 'Live trending feed unconfigured — showing recently added instead';
+      renderSection('trendingGrid', 'trendingSection', fallbackRecent.slice(0, 10));
     }
 
-    // 5. Recently Added
-    const recent = [...allGames]
-      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-    renderSection('recentGrid', 'recentSection', recent.slice(0, 8));
+    // 2. Featured Games
+    const featured = allGames.filter(g => g.featured);
+    renderSection('featuredGrid', 'featuredSection', featured.slice(0, 10));
 
-    // 6. Browse by Category
+    // 3. Browse by Category (compact Poki-inspired cards)
     const catGrid = document.getElementById('browseCategoriesGrid');
     const counts = {};
     allGames.forEach(g => {
@@ -181,7 +161,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         <button type="button" class="browse-cat-card" data-browse-cat="${catalog.escapeHtml(c.slug)}">
           <span class="browse-cat-icon">${catalog.escapeHtml(c.icon)}</span>
           <span class="browse-cat-name">${catalog.escapeHtml(c.name)}</span>
-          <span class="browse-cat-desc">${catalog.escapeHtml(c.desc)}</span>
           <span class="browse-cat-count">${count} ${count === 1 ? 'game' : 'games'}</span>
         </button>
       `;
@@ -195,6 +174,37 @@ document.addEventListener('DOMContentLoaded', async () => {
         filteredSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     });
+
+    // 4. Most Popular Games
+    const popular = [...allGames]
+      .filter(g => g.isPopular || g.featured || g.plays > 0)
+      .sort((a, b) => (b.plays - a.plays) || (Number(b.isPopular) - Number(a.isPopular)) || (Number(b.featured) - Number(a.featured)));
+    const popNote = document.getElementById('popularNote');
+    if (popNote) {
+      const hasRealPlays = allGames.some(g => g.plays > 0);
+      popNote.textContent = hasRealPlays
+        ? 'Sorted by verified plays & curated picks'
+        : 'Curated picks — play counts appear as users play';
+    }
+    renderSection('popularGrid', 'popularSection', popular.slice(0, 10));
+
+    // 5. Most Played Games (STRICTLY real Supabase plays > 0)
+    const withRealPlays = [...allGames]
+      .filter(g => g.plays > 0)
+      .sort((a, b) => b.plays - a.plays);
+    const mpNote = document.getElementById('mostPlayedNote');
+    if (withRealPlays.length > 0) {
+      if (mpNote) mpNote.textContent = 'Live rankings from Supabase play counts';
+      renderSection('mostPlayedGrid', 'mostPlayedSection', withRealPlays.slice(0, 10));
+    } else {
+      if (mpNote) mpNote.textContent = 'No play counts recorded yet (never faked)';
+      renderSection('mostPlayedGrid', 'mostPlayedSection', [], 'Play counts update automatically once visitors play published games stored in Supabase.');
+    }
+
+    // 6. Recently Added
+    const recent = [...allGames]
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    renderSection('recentGrid', 'recentSection', recent.slice(0, 10));
   }
 
   function applyFilters() {

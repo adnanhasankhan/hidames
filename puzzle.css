@@ -646,11 +646,19 @@ button, select, input {
 @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-8px); } }
 
 @media (max-width: 540px) {
-  .game-header { padding: 0 10px; height: 56px; }
-  .logo { font-size: 19px; }
+  .game-header { padding: 0 10px; height: 56px; gap: 6px; }
+  .logo { font-size: 17px; letter-spacing: 1.2px; }
   .control-panel { justify-content: center; text-align: center; }
   .control-group { align-items: center; }
   .stats-bar { gap: 5px; }
   .stat-item strong { font-size: 13px; }
   .tool-btn { font-size: 11px; padding: 8px 10px; }
+}
+
+@media (max-width: 420px) {
+  .back-btn span { display: none; }
+  .back-btn { padding: 6px 8px; }
+  .icon-btn { width: 31px; height: 31px; font-size: 13px; margin-left: 3px; }
+  .logo { font-size: 16px; }
+  .game-tag { font-size: 7.5px; letter-spacing: 1.4px; }
 }

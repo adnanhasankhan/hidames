@@ -44,6 +44,7 @@
     { slug: 'arcade', name: 'Arcade', icon: '🕹️', desc: 'Classic high-score arcade hits.' },
     { slug: 'strategy', name: 'Strategy', icon: '♟️', desc: 'Tactical planning and smart moves.' },
     { slug: 'casual', name: 'Casual', icon: '✨', desc: 'Quick, relaxing pick-up-and-play fun.' },
+    { slug: 'girls', name: 'Girls', icon: '💖', desc: 'Fashion, makeover, cooking & creative fun.' },
     { slug: 'brain-games', name: 'Brain Games', icon: '🧠', desc: 'Memory, math, trivia & mind challenges.' },
     { slug: 'kids-games', name: 'Kids Games', icon: '🎈', desc: 'Fun, family-friendly browser games.' },
     { slug: 'two-player', name: 'Two Player', icon: '👥', desc: 'Pass & play or criss-cross duels.' },
@@ -141,7 +142,8 @@
     if (raw.includes('football') || raw.includes('soccer')) return 'football';
     if (raw.includes('shoot') || raw.includes('gun') || raw.includes('sniper') || raw.includes('fps')) return 'shooting';
     if (raw.includes('brain') || raw.includes('trivia') || raw.includes('quiz') || raw.includes('math') || raw.includes('memory')) return 'brain-games';
-    if (raw.includes('kid') || raw.includes('baby') || raw.includes('girls') || raw.includes('junior') || raw.includes('educational')) return 'kids-games';
+    if (raw.includes('girl') || raw.includes('dress') || raw.includes('fashion') || raw.includes('makeup') || raw.includes('cooking') || raw.includes('princess')) return 'girls';
+    if (raw.includes('kid') || raw.includes('baby') || raw.includes('junior') || raw.includes('educational')) return 'kids-games';
     if (raw.includes('2 player') || raw.includes('two player') || raw.includes('2-player')) return 'two-player';
     if (raw.includes('board') || raw.includes('ludo') || raw.includes('chess')) return 'board-games';
     if (raw.includes('driving') || raw.includes('racing') || raw.includes('car')) return 'racing';
@@ -270,7 +272,9 @@
     escapeHtml,
     _cachedAll: null,
     _cachedCategories: null,
+    _cachedTrending: null,
     _gmStatus: { configured: false, count: 0, error: null },
+    _trendingStatus: { live: false, sourceLabel: 'Recently Added (GameMonetize feed not configured)', count: 0 },
     _dbStatus: { configured: false, count: 0, error: null },
 
     async loadCategories(forceRefresh = false) {
@@ -368,12 +372,69 @@
       return this._cachedAll;
     },
 
+    async loadTrending() {
+      if (this._cachedTrending) return this._cachedTrending;
+      try {
+        const res = await fetch(`${window.HIDAMES_CONFIG.GAMEMONETIZE_API}?num=15&page=1&sort=hot&type=html5`, { cache: 'default' });
+        if (res.ok) {
+          const payload = await res.json();
+          const list = Array.isArray(payload.games) ? payload.games : [];
+          if (payload.configured && list.length > 0) {
+            const seen = new Set();
+            const mapped = [];
+            for (const raw of list) {
+              const g = mapGameMonetizeItem(raw);
+              const urlKey = g.embedUrl.toLowerCase();
+              if (!g.embedUrl || seen.has(urlKey)) continue;
+              seen.add(urlKey);
+              // Prefer matching DB record if already imported so plays/slug align
+              if (this._cachedAll) {
+                const match = this._cachedAll.find(x => (x.embedUrl && x.embedUrl.toLowerCase() === urlKey) || x.title.toLowerCase() === g.title.toLowerCase());
+                if (match) { mapped.push(match); continue; }
+              }
+              mapped.push(g);
+            }
+            this._trendingStatus = {
+              live: true,
+              sourceLabel: 'Official GameMonetize Feed (sort=hot, cached 1h)',
+              count: mapped.length
+            };
+            this._cachedTrending = mapped;
+            return mapped;
+          }
+        }
+      } catch (e) {}
+
+      this._trendingStatus = {
+        live: false,
+        sourceLabel: 'Recently Added Games (live GameMonetize hot feed unavailable)',
+        count: 0
+      };
+      this._cachedTrending = [];
+      return [];
+    },
+
     async recordPlay(game) {
       if (!game) return null;
       this.recordRecent(game.id);
-      if (!game.dbId) return null;
 
-      // Prevent duplicate increments within the same tab session
+      // Signed-in permanent XP, level & gaming history sync
+      if (window.HIDAMES_USER && window.HIDAMES_AUTH) {
+        const user = await window.HIDAMES_AUTH.getUser();
+        if (user) {
+          const res = await window.HIDAMES_USER.recordPlayRemote(game);
+          if (res && res.ok) {
+            if (game.dbId && res.xp_awarded > 0) {
+              game.plays = Number(game.plays || 0) + 1;
+              game.hasVerifiedPlays = true;
+            }
+            return { userProgress: res, plays: game.plays };
+          }
+        }
+      }
+
+      // Guest visitor: increment public approved game counter once per session
+      if (!game.dbId) return null;
       const sessionKey = `hidames_played_${game.dbId}`;
       try {
         if (sessionStorage.getItem(sessionKey)) return null;
@@ -387,7 +448,7 @@
         if (!error && typeof data === 'number') {
           game.plays = data;
           game.hasVerifiedPlays = data > 0;
-          return data;
+          return { plays: data };
         }
       } catch (e) {}
       return null;
@@ -439,7 +500,6 @@
       const href = this.getPlayHref(game);
       const isFav = this.isFavorite(game.id);
       const safeTitle = escapeHtml(game.title);
-      const safeDesc = escapeHtml(game.description);
       const safeCat = escapeHtml(game.category);
       const safeSource = escapeHtml(game.sourceLabel);
       const safeThumb = escapeHtml(game.thumbnail || FALLBACK_THUMB);
@@ -447,25 +507,24 @@
 
       return `
         <article class="game-card" data-id="${escapeHtml(game.id)}" data-category="${escapeHtml(game.categorySlug)}" data-source="${escapeHtml(game.source)}">
-          <div class="game-thumb-wrap">
-            <img src="${safeThumb}" alt="${safeTitle}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src=window.HIDAMES_CATALOG.FALLBACK_THUMB;">
-            <span class="game-source-pill">${safeSource}</span>
-            ${game.isNew ? '<span class="game-new-pill">NEW</span>' : ''}
-            <button type="button" class="fav-toggle-btn ${isFav ? 'active' : ''}" data-fav-id="${escapeHtml(game.id)}" aria-label="Toggle favorite" title="Favorite">
-              ${isFav ? '♥' : '♡'}
-            </button>
-          </div>
-          <div class="game-card-body">
-            <div class="game-card-meta">
-              <span class="game-cat-label">${safeCat}</span>
-              ${playsText ? `<span class="game-plays-label">${escapeHtml(playsText)}</span>` : ''}
+          <button type="button" class="fav-toggle-btn ${isFav ? 'active' : ''}" data-fav-id="${escapeHtml(game.id)}" aria-label="Toggle favorite for ${safeTitle}" title="Favourite">
+            ${isFav ? '♥' : '♡'}
+          </button>
+          <a href="${href}" class="game-card-link" data-play-id="${escapeHtml(game.id)}">
+            <div class="game-thumb-wrap">
+              <img src="${safeThumb}" alt="${safeTitle}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src=window.HIDAMES_CATALOG.FALLBACK_THUMB;">
+              <span class="game-source-pill">${safeSource}</span>
+              ${game.isNew ? '<span class="game-new-pill">NEW</span>' : ''}
+              <div class="game-hover-play"><span>▶ PLAY</span></div>
             </div>
-            <h3 class="game-card-title">${safeTitle}</h3>
-            <p class="game-card-desc">${safeDesc}</p>
-            <div class="game-card-actions">
-              <a href="${href}" class="btn-gold" data-play-id="${escapeHtml(game.id)}">Play Now</a>
+            <div class="game-card-body">
+              <h3 class="game-card-title">${safeTitle}</h3>
+              <div class="game-card-meta">
+                <span class="game-cat-label">${safeCat}</span>
+                ${playsText ? `<span class="game-plays-label">${escapeHtml(playsText)}</span>` : ''}
+              </div>
             </div>
-          </div>
+          </a>
         </article>
       `;
     }

@@ -58,6 +58,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   syncFav();
   favBtn.addEventListener('click', () => {
     window.HIDAMES_CATALOG.toggleFavorite(game.id);
+    if (window.HIDAMES_USER) {
+      window.HIDAMES_USER.toggleFavoriteRemote(game).catch(() => {});
+    }
     syncFav();
   });
 
@@ -98,8 +101,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (!playRecorded) {
       playRecorded = true;
-      const updated = await window.HIDAMES_CATALOG.recordPlay(game);
-      if (typeof updated === 'number') updateSourceNote();
+      const result = await window.HIDAMES_CATALOG.recordPlay(game);
+      if (result && typeof result.plays === 'number') {
+        updateSourceNote();
+      }
+      if (result && result.userProgress && result.userProgress.xp_awarded > 0) {
+        const xpEl = document.getElementById('playXpNote');
+        if (xpEl) {
+          xpEl.textContent = `+${result.userProgress.xp_awarded} XP earned • Level ${result.userProgress.level} (${result.userProgress.xp} XP total)`;
+          xpEl.classList.remove('hidden');
+        }
+      }
     }
   });
 

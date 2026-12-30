@@ -1,9 +1,10 @@
 -- ============================================================================
 -- HIDAMES SUPABASE SCHEMA (PostgreSQL + Row Level Security + Storage)
+-- Safe & additive migration: preserves all existing tables and records.
 -- Run this in your Supabase Dashboard -> SQL Editor
 -- ============================================================================
 
--- 1. User Profiles (tracks roles: player, developer, admin)
+-- 1. User Profiles (roles + permanent level/XP/history summary)
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   display_name text,
@@ -11,16 +12,32 @@ create table if not exists public.profiles (
   created_at timestamptz not null default now()
 );
 
+-- Safe additive columns for permanent user accounts & progression
+alter table public.profiles add column if not exists username text;
+alter table public.profiles add column if not exists avatar_url text;
+alter table public.profiles add column if not exists bio text;
+alter table public.profiles add column if not exists level integer not null default 1 check (level >= 1);
+alter table public.profiles add column if not exists xp integer not null default 0 check (xp >= 0);
+alter table public.profiles add column if not exists total_games_played integer not null default 0 check (total_games_played >= 0);
+alter table public.profiles add column if not exists updated_at timestamptz not null default now();
+
+create unique index if not exists idx_profiles_unique_username
+  on public.profiles (lower(username))
+  where username is not null and btrim(username) <> '';
+
 alter table public.profiles enable row level security;
 
 drop policy if exists "Users can view own profile" on public.profiles;
 create policy "Users can view own profile"
   on public.profiles for select
+  to authenticated
   using (auth.uid() = id);
 
 drop policy if exists "Users can update own display_name" on public.profiles;
-create policy "Users can update own display_name"
+drop policy if exists "Users can update own profile fields" on public.profiles;
+create policy "Users can update own profile fields"
   on public.profiles for update
+  to authenticated
   using (auth.uid() = id)
   with check (auth.uid() = id);
 
@@ -47,12 +64,31 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  base_name text;
+  clean_username text;
 begin
-  insert into public.profiles (id, display_name, role)
+  base_name := coalesce(
+    nullif(btrim(new.raw_user_meta_data->>'username'), ''),
+    nullif(btrim(new.raw_user_meta_data->>'display_name'), ''),
+    split_part(new.email, '@', 1)
+  );
+  clean_username := nullif(regexp_replace(lower(base_name), '[^a-z0-9_]', '', 'g'), '');
+  if clean_username is not null and exists (
+    select 1 from public.profiles where lower(username) = clean_username
+  ) then
+    clean_username := clean_username || '_' || substr(replace(new.id::text, '-', ''), 1, 4);
+  end if;
+
+  insert into public.profiles (id, display_name, username, role, level, xp, total_games_played)
   values (
     new.id,
-    coalesce(new.raw_user_meta_data->>'display_name', split_part(new.email, '@', 1)),
-    'player'
+    coalesce(nullif(btrim(new.raw_user_meta_data->>'display_name'), ''), base_name),
+    clean_username,
+    'player',
+    1,
+    0,
+    0
   )
   on conflict (id) do nothing;
   return new;
@@ -87,24 +123,25 @@ create policy "Admins can manage categories"
   using (public.is_admin())
   with check (public.is_admin());
 
--- Seed default 16 categories
+-- Seed default categories (additive upsert — keeps any custom admin categories)
 insert into public.game_categories (slug, name, icon, description, display_order) values
   ('action', 'Action', '⚡', 'Fast-paced combat and reflex challenges.', 1),
   ('adventure', 'Adventure', '🧭', 'Explore worlds and uncover quests.', 2),
-  ('racing', 'Racing', '🏎️', 'High-speed tracks and drift challenges.', 3),
-  ('sports', 'Sports', '🏅', 'Basketball, cricket, tennis & athletics.', 4),
-  ('football', 'Football', '⚽', 'Soccer matches, free kicks & tournaments.', 5),
-  ('shooting', 'Shooting', '🎯', 'Aim, tactical shooters & target battles.', 6),
-  ('puzzle', 'Puzzle', '🧩', 'Brain teasers, logic & image puzzles.', 7),
+  ('arcade', 'Arcade', '🕹️', 'Classic high-score arcade hits.', 3),
+  ('racing', 'Racing', '🏎️', 'High-speed tracks and drift challenges.', 4),
+  ('puzzle', 'Puzzle', '🧩', 'Brain teasers, logic & image puzzles.', 5),
+  ('sports', 'Sports', '🏅', 'Basketball, cricket, tennis & athletics.', 6),
+  ('football', 'Football', '⚽', 'Soccer matches, free kicks & tournaments.', 7),
   ('multiplayer', 'Multiplayer', '🌐', 'Real-time rooms with friends online.', 8),
-  ('arcade', 'Arcade', '🕹️', 'Classic high-score arcade hits.', 9),
+  ('shooting', 'Shooting', '🎯', 'Aim, tactical shooters & target battles.', 9),
   ('strategy', 'Strategy', '♟️', 'Tactical planning and smart moves.', 10),
   ('casual', 'Casual', '✨', 'Quick, relaxing pick-up-and-play fun.', 11),
-  ('brain-games', 'Brain Games', '🧠', 'Memory, math, trivia & mind challenges.', 12),
-  ('kids-games', 'Kids Games', '🎈', 'Fun, family-friendly browser games.', 13),
-  ('two-player', 'Two Player', '👥', 'Pass & play or criss-cross duels.', 14),
-  ('board-games', 'Board Games', '🎲', 'Classic tabletop favorites online.', 15),
-  ('simulation', 'Simulation', '🛠️', 'Build, manage, and simulate worlds.', 16)
+  ('girls', 'Girls', '💖', 'Fashion, makeover, cooking & creative fun.', 12),
+  ('simulation', 'Simulation', '🛠️', 'Build, manage, and simulate worlds.', 13),
+  ('brain-games', 'Brain Games', '🧠', 'Memory, math, trivia & mind challenges.', 14),
+  ('kids-games', 'Kids Games', '🎈', 'Fun, family-friendly browser games.', 15),
+  ('two-player', 'Two Player', '👥', 'Pass & play or criss-cross duels.', 16),
+  ('board-games', 'Board Games', '🎲', 'Classic tabletop favorites online.', 17)
 on conflict (slug) do update set
   name = excluded.name,
   icon = excluded.icon,
@@ -139,32 +176,27 @@ create table if not exists public.games (
 
 alter table public.games enable row level security;
 
--- Public can ONLY read published/approved games
 drop policy if exists "Anyone can view approved games" on public.games;
 create policy "Anyone can view approved games"
   on public.games for select
   using (status = 'approved');
 
--- Developers can view their own submissions regardless of status
 drop policy if exists "Developers view own submissions" on public.games;
 create policy "Developers view own submissions"
   on public.games for select
   using (auth.uid() = developer_id);
 
--- Developers can submit new games (forced to pending status)
 drop policy if exists "Authenticated users can submit pending games" on public.games;
 create policy "Authenticated users can submit pending games"
   on public.games for insert
   with check (auth.uid() = developer_id and status = 'pending');
 
--- Admins have full control over all games
 drop policy if exists "Admins full access to games" on public.games;
 create policy "Admins full access to games"
   on public.games for all
   using (public.is_admin())
   with check (public.is_admin());
 
--- Prevent duplicate playable URLs across games (case-insensitive)
 create unique index if not exists idx_games_unique_url
   on public.games (lower(game_url))
   where game_url is not null and btrim(game_url) <> '';
@@ -189,7 +221,234 @@ begin
 end;
 $$;
 
--- 4. Storage Buckets
+-- 4. Permanent User Favorites
+create table if not exists public.user_favorites (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  game_key text not null,
+  game_title text not null,
+  thumbnail_url text default '',
+  category text default 'Arcade',
+  play_url text default '',
+  created_at timestamptz not null default now(),
+  unique (user_id, game_key)
+);
+
+alter table public.user_favorites enable row level security;
+
+drop policy if exists "Users read own favorites" on public.user_favorites;
+create policy "Users read own favorites"
+  on public.user_favorites for select
+  to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "Users insert own favorites" on public.user_favorites;
+create policy "Users insert own favorites"
+  on public.user_favorites for insert
+  to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users delete own favorites" on public.user_favorites;
+create policy "Users delete own favorites"
+  on public.user_favorites for delete
+  to authenticated
+  using (auth.uid() = user_id);
+
+-- 5. Permanent User Gaming History (mutated ONLY via secure RPC)
+create table if not exists public.user_game_history (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  game_key text not null,
+  game_title text not null,
+  thumbnail_url text default '',
+  category text default 'Arcade',
+  play_url text default '',
+  play_count integer not null default 1 check (play_count >= 1),
+  last_played_at timestamptz not null default now(),
+  created_at timestamptz not null default now(),
+  unique (user_id, game_key)
+);
+
+alter table public.user_game_history enable row level security;
+
+drop policy if exists "Users read own history" on public.user_game_history;
+create policy "Users read own history"
+  on public.user_game_history for select
+  to authenticated
+  using (auth.uid() = user_id);
+
+-- 6. Game-Specific Progress Save Slots (for games with real save sync)
+create table if not exists public.user_game_saves (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  game_key text not null,
+  progress_data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now(),
+  unique (user_id, game_key)
+);
+
+alter table public.user_game_saves enable row level security;
+
+drop policy if exists "Users read own game saves" on public.user_game_saves;
+create policy "Users read own game saves"
+  on public.user_game_saves for select
+  to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "Users insert own game saves" on public.user_game_saves;
+create policy "Users insert own game saves"
+  on public.user_game_saves for insert
+  to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users update own game saves" on public.user_game_saves;
+create policy "Users update own game saves"
+  on public.user_game_saves for update
+  to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+-- 7. Secure Server-Side XP, Level & Play History RPC
+-- Level curve: Level = floor(sqrt(xp / 100)) + 1
+--   Lvl 1: 0 XP | Lvl 2: 100 XP | Lvl 3: 400 XP | Lvl 4: 900 XP | Lvl 5: 1600 XP
+-- Cooldown: Awards +25 XP at most once every 30s per game to prevent XP farming.
+create or replace function public.record_user_game_play(
+  p_game_key text,
+  p_game_title text,
+  p_thumbnail_url text default '',
+  p_category text default 'Arcade',
+  p_play_url text default '',
+  p_db_game_id uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_last_played timestamptz;
+  v_play_count integer := 1;
+  v_xp_gain integer := 25;
+  v_new_xp integer;
+  v_new_level integer;
+  v_total_plays integer;
+begin
+  if v_uid is null then
+    return jsonb_build_object('ok', false, 'error', 'unauthenticated');
+  end if;
+
+  if p_game_key is null or btrim(p_game_key) = '' then
+    return jsonb_build_object('ok', false, 'error', 'invalid_game_key');
+  end if;
+
+  -- Ensure profile row exists safely
+  insert into public.profiles (id, display_name, role, level, xp, total_games_played)
+  values (v_uid, 'Player', 'player', 1, 0, 0)
+  on conflict (id) do nothing;
+
+  -- Check previous play timestamp for anti-spam XP cooldown
+  select last_played_at into v_last_played
+  from public.user_game_history
+  where user_id = v_uid and game_key = btrim(p_game_key);
+
+  if v_last_played is not null and (now() - v_last_played) < interval '30 seconds' then
+    v_xp_gain := 0;
+  end if;
+
+  -- Upsert game history
+  insert into public.user_game_history (user_id, game_key, game_title, thumbnail_url, category, play_url, play_count, last_played_at)
+  values (
+    v_uid,
+    btrim(p_game_key),
+    left(coalesce(nullif(btrim(p_game_title), ''), 'HIDAMES Game'), 120),
+    left(coalesce(p_thumbnail_url, ''), 600),
+    left(coalesce(nullif(btrim(p_category), ''), 'Arcade'), 60),
+    left(coalesce(p_play_url, ''), 400),
+    1,
+    now()
+  )
+  on conflict (user_id, game_key) do update set
+    game_title = excluded.game_title,
+    thumbnail_url = case when excluded.thumbnail_url <> '' then excluded.thumbnail_url else public.user_game_history.thumbnail_url end,
+    category = excluded.category,
+    play_url = case when excluded.play_url <> '' then excluded.play_url else public.user_game_history.play_url end,
+    play_count = public.user_game_history.play_count + 1,
+    last_played_at = now()
+  returning play_count into v_play_count;
+
+  -- Securely award XP, recompute level & increment total plays
+  update public.profiles
+  set
+    xp = xp + v_xp_gain,
+    level = floor(sqrt((xp + v_xp_gain)::numeric / 100.0))::integer + 1,
+    total_games_played = total_games_played + 1,
+    updated_at = now()
+  where id = v_uid
+  returning xp, level, total_games_played into v_new_xp, v_new_level, v_total_plays;
+
+  -- Also increment public game counter if it's an approved DB game
+  if p_db_game_id is not null and v_xp_gain > 0 then
+    update public.games
+    set plays = plays + 1
+    where id = p_db_game_id and status = 'approved';
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'xp', v_new_xp,
+    'level', v_new_level,
+    'xp_awarded', v_xp_gain,
+    'total_games_played', v_total_plays,
+    'game_play_count', v_play_count
+  );
+end;
+$$;
+
+-- Safe profile update RPC (validates username format & prevents role/xp/level tampering)
+create or replace function public.update_user_profile(
+  p_display_name text,
+  p_username text,
+  p_bio text default ''
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_username text := lower(btrim(coalesce(p_username, '')));
+  v_display text := left(btrim(coalesce(p_display_name, '')), 40);
+  v_bio text := left(btrim(coalesce(p_bio, '')), 200);
+begin
+  if v_uid is null then
+    return jsonb_build_object('ok', false, 'error', 'Please sign in first.');
+  end if;
+
+  if v_username <> '' and v_username !~ '^[a-z0-9_]{3,24}$' then
+    return jsonb_build_object('ok', false, 'error', 'Username must be 3–24 characters using only letters, numbers, and underscores.');
+  end if;
+
+  if v_username <> '' and exists (
+    select 1 from public.profiles where lower(username) = v_username and id <> v_uid
+  ) then
+    return jsonb_build_object('ok', false, 'error', 'That username is already taken.');
+  end if;
+
+  update public.profiles
+  set
+    display_name = coalesce(nullif(v_display, ''), display_name),
+    username = nullif(v_username, ''),
+    bio = v_bio,
+    updated_at = now()
+  where id = v_uid;
+
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- 8. Storage Buckets
 insert into storage.buckets (id, name, public)
 values ('game-thumbnails', 'game-thumbnails', true)
 on conflict (id) do nothing;
@@ -222,14 +481,25 @@ create policy "Authenticated upload game zips"
   to authenticated
   with check (bucket_id = 'game-uploads' and (storage.foldername(name))[1] = auth.uid()::text);
 
--- 5. Schema, Function & Table Grants (required by PostgREST before RLS policies run)
+-- 9. Schema, Function & Table Grants (required by PostgREST before RLS policies run)
 grant usage on schema public to anon, authenticated;
 grant execute on function public.is_admin() to authenticated;
 grant execute on function public.increment_game_plays(uuid) to anon, authenticated;
+grant execute on function public.record_user_game_play(text, text, text, text, text, uuid) to authenticated;
+grant execute on function public.update_user_profile(text, text, text) to authenticated;
 
 revoke all on table public.profiles from anon, authenticated;
 grant select on table public.profiles to authenticated;
-grant update (display_name) on table public.profiles to authenticated;
+grant update (display_name, username, bio, avatar_url) on table public.profiles to authenticated;
+
+revoke all on table public.user_favorites from anon, authenticated;
+grant select, insert, delete on table public.user_favorites to authenticated;
+
+revoke all on table public.user_game_history from anon, authenticated;
+grant select on table public.user_game_history to authenticated;
+
+revoke all on table public.user_game_saves from anon, authenticated;
+grant select, insert, update on table public.user_game_saves to authenticated;
 
 grant select on table public.game_categories to anon;
 grant select, insert, update, delete on table public.game_categories to authenticated;

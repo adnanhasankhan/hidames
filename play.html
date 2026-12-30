@@ -23,8 +23,9 @@
         <a href="about.html">About</a>
       </nav>
       <div class="nav-actions">
-        <a href="exploregames.html" class="btn-outline">← Back to Games</a>
-        <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-expanded="false">MENU</button>
+        <a href="exploregames.html" class="btn-outline nav-back-btn">← Games</a>
+        <button type="button" class="btn-outline nav-play-desktop" id="navAccountBtn">Login</button>
+        <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open menu" aria-expanded="false">☰</button>
       </div>
     </div>
     <div class="mobile-drawer" id="mobileDrawer">
@@ -32,6 +33,7 @@
       <a href="exploregames.html">Explore Games</a>
       <a href="developers.html">Developers</a>
       <a href="about.html">About</a>
+      <a href="login.html">Log In / Create Account</a>
     </div>
   </header>
 
@@ -89,6 +91,7 @@
         <h3>Controls &amp; Instructions</h3>
         <p id="playInstructions">—</p>
         <p class="source-note" id="playSourceNote"></p>
+        <p class="xp-earned-note hidden" id="playXpNote"></p>
       </div>
     </section>
 
@@ -110,14 +113,14 @@
     <div class="container">
       <div class="footer-bottom" style="padding-top:0;">
         <div class="developer-credit">
-          <span>Designed &amp; Developed by</span>
-          <a href="https://www.instagram.com/adnannhasankhan/" target="_blank" rel="noopener noreferrer" class="developer-link">
+          <span>Follow</span>
+          <a href="https://www.instagram.com/hidamesofficial/" target="_blank" rel="noopener noreferrer" class="developer-link" aria-label="Follow HIDAMES on Instagram">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="2" y="2" width="20" height="20" rx="5"/>
               <circle cx="12" cy="12" r="4"/>
               <circle cx="18" cy="6" r="1" fill="currentColor" stroke="none"/>
             </svg>
-            <span>adnannhasankhan</span>
+            <span>@hidamesofficial</span>
           </a>
         </div>
         <p class="copyright">© 2026 HIDAMES. All rights reserved.</p>
@@ -127,6 +130,7 @@
 
   <script src="js/hidames-config.js"></script>
   <script src="js/games-catalog.js"></script>
+  <script src="js/user-progress.js"></script>
   <script src="js/shared-ui.js"></script>
   <script src="play.js"></script>
 </body>

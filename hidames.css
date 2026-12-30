@@ -1,9 +1,10 @@
 /* ==========================================================================
    HIDAMES - HOMEPAGE STYLESHEET (Extends assets/shared.css)
+   Poki-inspired compact responsive grids preserving HIDAMES branding
    ========================================================================== */
 
 .hero {
-  padding: 84px 0 72px;
+  padding: 64px 0 54px;
   background:
     radial-gradient(ellipse at 78% 45%, rgba(213, 173, 101, 0.14) 0%, transparent 56%),
     var(--bg-main);
@@ -16,22 +17,23 @@
 }
 
 .hero-content {
-  max-width: 680px;
+  max-width: 660px;
+  width: 100%;
 }
 
 .tagline {
   color: var(--gold);
-  letter-spacing: 4px;
-  font-size: 12px;
+  letter-spacing: 3.5px;
+  font-size: 11px;
   font-weight: 800;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
 }
 
 .hero h1 {
-  font-size: clamp(42px, 6.5vw, 72px);
+  font-size: clamp(32px, 6vw, 66px);
   font-weight: 900;
   line-height: 1.08;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
 
 .hero h1 span {
@@ -40,65 +42,83 @@
 
 .hero-description {
   color: var(--text-muted);
-  font-size: 15px;
-  line-height: 1.75;
+  font-size: 14.5px;
+  line-height: 1.7;
   max-width: 520px;
-  margin-bottom: 28px;
+  margin-bottom: 24px;
 }
 
 .hero-search {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   max-width: 540px;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
   flex-wrap: wrap;
 }
 
 .hero-search input {
   flex: 1;
-  min-width: 220px;
-  padding: 13px 16px;
+  min-width: 0;
+  width: 100%;
+  padding: 12px 14px;
   background: var(--panel-bg);
   color: #fff;
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
   font-size: 14px;
   outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
 }
 
 .hero-search input:focus {
   border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(213, 173, 101, 0.12);
 }
 
 .hero-cta-row {
   display: flex;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
-/* Home Grids */
+.home-content {
+  padding-top: 8px;
+  padding-bottom: 24px;
+}
+
+.honesty-note {
+  font-size: 11.5px;
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+/* Poki-inspired compact responsive grids */
 .home-games-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
 }
 
 .home-cats-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .home-cat-tile {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
   text-decoration: none;
   background: var(--panel-bg);
   border: 1px solid var(--border-subtle);
   border-radius: 12px;
-  padding: 14px 16px;
-  transition: transform 0.2s, border-color 0.2s, background 0.2s;
+  padding: 13px 10px;
+  min-width: 0;
+  transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
 }
 
 .home-cat-tile:hover {
@@ -109,12 +129,17 @@
 
 .home-cat-icon {
   font-size: 22px;
+  line-height: 1.2;
 }
 
 .home-cat-name {
-  font-size: 14px;
+  font-size: 12.5px;
   font-weight: 800;
   color: #fff;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* About Band */
@@ -122,7 +147,7 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  padding: 84px 6%;
+  padding: 68px 6%;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -137,9 +162,9 @@
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  font-size: clamp(65px, 15vw, 180px);
+  font-size: clamp(56px, 15vw, 170px);
   font-weight: 900;
-  letter-spacing: 12px;
+  letter-spacing: 10px;
   color: rgba(213, 173, 101, 0.04);
   white-space: nowrap;
   pointer-events: none;
@@ -153,8 +178,8 @@
 }
 
 .about-section h2 {
-  font-size: clamp(26px, 4vw, 38px);
-  margin-bottom: 12px;
+  font-size: clamp(24px, 4vw, 36px);
+  margin-bottom: 10px;
 }
 
 .about-sub {
@@ -164,25 +189,65 @@
   line-height: 1.7;
 }
 
-@media (max-width: 1080px) {
-  .home-games-grid,
+/* Responsive Breakpoints (1440 / 1280 / 1024 / 768 / 430 / 390 / 375 / 360 / 320) */
+@media (max-width: 1180px) {
+  .home-games-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
   .home-cats-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 760px) {
-  .hero {
-    padding: 58px 0 48px;
+@media (max-width: 900px) {
+  .home-games-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
   }
-  .home-games-grid,
+  .home-cats-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .hero {
+    padding: 36px 0 32px;
+  }
+  .hero-description {
+    font-size: 13.5px;
+    margin-bottom: 18px;
+  }
+  .hero-search {
+    flex-direction: column;
+  }
+  .hero-search button {
+    width: 100%;
+  }
+  .home-games-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .home-cats-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .home-cat-tile {
+    padding: 10px 6px;
+  }
+  .home-cat-name {
+    font-size: 11.5px;
+  }
+  .about-section {
+    padding: 48px 16px;
+  }
+}
+
+@media (max-width: 360px) {
   .home-cats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-
-@media (max-width: 480px) {
-  .home-games-grid {
-    grid-template-columns: 1fr;
+  .hero-cta-row .btn-gold,
+  .hero-cta-row .btn-outline {
+    width: 100%;
   }
 }

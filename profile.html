@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Your HIDAMES Player Profile — View your permanent level, XP, favourites, achievements, and recently played games.">
+  <meta name="theme-color" content="#0c0c0e">
+  <title>My Profile — HIDAMES</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="stylesheet" href="assets/shared.css">
+  <link rel="stylesheet" href="auth.css">
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="nav-inner">
+      <a href="index.html" class="logo" aria-label="HIDAMES">HID<span>AMES</span></a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="index.html">Home</a>
+        <a href="exploregames.html">Explore Games</a>
+        <a href="developers.html">Developers</a>
+        <a href="about.html">About</a>
+      </nav>
+      <div class="nav-actions">
+        <a href="exploregames.html" class="btn-gold">Play Games</a>
+        <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open menu" aria-expanded="false">☰</button>
+      </div>
+    </div>
+    <div class="mobile-drawer" id="mobileDrawer">
+      <a href="index.html">Home</a>
+      <a href="exploregames.html">Explore Games</a>
+      <a href="developers.html">Developers</a>
+      <a href="about.html">About</a>
+      <a href="profile.html" aria-current="page">My Profile</a>
+    </div>
+  </header>
+
+  <main class="container profile-main">
+    <div id="profileLoader" style="text-align:center;padding:60px 16px;color:var(--text-muted);">
+      Loading your saved gaming profile...
+    </div>
+
+    <div id="profileContent" class="hidden">
+
+      <!-- Hero Card -->
+      <section class="profile-hero-card">
+        <div class="profile-avatar" id="profAvatar">H</div>
+
+        <div class="profile-identity">
+          <h1 id="profDisplayName">Player</h1>
+          <div class="profile-meta-line">
+            <span id="profUsername">@player</span>
+            <span id="profEmail">email@example.com</span>
+            <span id="profJoined">Joined —</span>
+          </div>
+          <div class="xp-bar-wrap">
+            <div class="xp-bar-top">
+              <span id="profLevelLabel" style="color:var(--gold);">Level 1</span>
+              <span id="profXpLabel">0 / 100 XP</span>
+            </div>
+            <div class="xp-bar-track">
+              <div class="xp-bar-fill" id="profXpFill"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="profile-hero-actions">
+          <button type="button" class="btn-outline" id="profileLogoutBtn">Log Out</button>
+        </div>
+      </section>
+
+      <!-- Stats -->
+      <section class="profile-stats-grid">
+        <div class="p-stat-card">
+          <span>Level</span>
+          <strong id="statLevel">1</strong>
+        </div>
+        <div class="p-stat-card">
+          <span>Total XP</span>
+          <strong id="statXp">0</strong>
+        </div>
+        <div class="p-stat-card">
+          <span>Games Played</span>
+          <strong id="statPlays">0</strong>
+        </div>
+        <div class="p-stat-card">
+          <span>Favourites</span>
+          <strong id="statFavs">0</strong>
+        </div>
+      </section>
+
+      <div class="profile-sections-grid">
+        <!-- Recently Played -->
+        <section class="profile-box">
+          <h2>Recently Played Games</h2>
+          <div id="profRecentGrid" class="mini-games-grid"></div>
+        </section>
+
+        <!-- Achievements -->
+        <section class="profile-box">
+          <h2>Achievements</h2>
+          <div id="profAchievements" class="achievements-grid"></div>
+        </section>
+      </div>
+
+      <div class="profile-sections-grid">
+        <!-- Favourites -->
+        <section class="profile-box">
+          <h2>Favourite Games</h2>
+          <div id="profFavsGrid" class="mini-games-grid"></div>
+        </section>
+
+        <!-- Edit Profile -->
+        <section class="profile-box">
+          <h2>Account Details</h2>
+          <p style="font-size:11px;color:var(--text-dim);margin-bottom:12px;">User ID: <code id="profUserId" style="color:var(--gold);word-break:break-all;">—</code></p>
+          <form id="editProfileForm">
+            <div class="form-field">
+              <label for="editDisplayName">Display Name</label>
+              <input type="text" id="editDisplayName" maxlength="40" required>
+            </div>
+            <div class="form-field">
+              <label for="editUsername">Username</label>
+              <input type="text" id="editUsername" maxlength="24" placeholder="letters, numbers, _">
+            </div>
+            <div class="form-field">
+              <label for="editBio">Short Bio</label>
+              <textarea id="editBio" rows="2" maxlength="200" placeholder="Your favourite games..."></textarea>
+            </div>
+            <p class="auth-msg" id="editProfileMsg"></p>
+            <button type="submit" class="btn-gold">Save Profile</button>
+          </form>
+        </section>
+      </div>
+
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom" style="padding-top:0;">
+        <div class="developer-credit">
+          <span>Follow</span>
+          <a href="https://www.instagram.com/hidamesofficial/" target="_blank" rel="noopener noreferrer" class="developer-link">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="18" cy="6" r="1" fill="currentColor" stroke="none"/>
+            </svg>
+            <span>@hidamesofficial</span>
+          </a>
+        </div>
+        <p class="copyright">© 2026 HIDAMES. All rights reserved.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/hidames-config.js"></script>
+  <script src="js/games-catalog.js"></script>
+  <script src="js/user-progress.js"></script>
+  <script src="js/shared-ui.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      const loader = document.getElementById('profileLoader');
+      const content = document.getElementById('profileContent');
+
+      await window.HIDAMES_AUTH.ensureConfig();
+      const user = await window.HIDAMES_AUTH.getUser();
+      if (!user) {
+        window.location.replace('login.html?next=profile.html');
+        return;
+      }
+
+      const [profile, favs, history] = await Promise.all([
+        window.HIDAMES_USER.fetchProfile(),
+        window.HIDAMES_USER.fetchFavorites(),
+        window.HIDAMES_USER.fetchHistory(24)
+      ]);
+
+      loader.classList.add('hidden');
+      content.classList.remove('hidden');
+
+      const esc = window.HIDAMES_CATALOG.escapeHtml;
+      const fallback = window.HIDAMES_CATALOG.FALLBACK_THUMB;
+
+      const displayName = profile.display_name || user.email.split('@')[0];
+      const levelInfo = window.HIDAMES_USER.getLevelInfo(profile.xp);
+
+      document.getElementById('profAvatar').textContent = displayName.charAt(0).toUpperCase();
+      document.getElementById('profDisplayName').textContent = displayName;
+      document.getElementById('profUsername').textContent = profile.username ? `@${profile.username}` : '@player';
+      document.getElementById('profEmail').textContent = user.email;
+      document.getElementById('profJoined').textContent = `Joined ${new Date(profile.created_at || user.created_at).toLocaleDateString()}`;
+      document.getElementById('profUserId').textContent = user.id;
+
+      document.getElementById('profLevelLabel').textContent = `Level ${levelInfo.level}`;
+      document.getElementById('profXpLabel').textContent = `${levelInfo.xp} / ${levelInfo.nextLevelXp} XP`;
+      document.getElementById('profXpFill').style.width = `${levelInfo.pct.toFixed(1)}%`;
+
+      document.getElementById('statLevel').textContent = levelInfo.level;
+      document.getElementById('statXp').textContent = levelInfo.xp;
+      document.getElementById('statPlays').textContent = Number(profile.total_games_played || 0);
+      document.getElementById('statFavs').textContent = favs.length;
+
+      document.getElementById('editDisplayName').value = displayName;
+      document.getElementById('editUsername').value = profile.username || '';
+      document.getElementById('editBio').value = profile.bio || '';
+
+      // Recently Played
+      const recentEl = document.getElementById('profRecentGrid');
+      if (history.length === 0) {
+        recentEl.innerHTML = '<p style="font-size:13px;color:var(--text-muted);grid-column:1/-1;">No games played yet. Launch any game to start earning XP!</p>';
+      } else {
+        recentEl.innerHTML = history.map(h => `
+          <a href="${esc(h.play_url || `play.html?id=${encodeURIComponent(h.game_key)}`)}" class="mini-game-card">
+            <img src="${esc(h.thumbnail_url || fallback)}" alt="${esc(h.game_title)}" loading="lazy" onerror="this.onerror=null;this.src='${esc(fallback)}';">
+            <div class="mini-game-body">
+              <div class="mini-game-title">${esc(h.game_title)}</div>
+              <div class="mini-game-meta">${Number(h.play_count || 1)} ${Number(h.play_count) === 1 ? 'play' : 'plays'} • ${new Date(h.last_played_at).toLocaleDateString()}</div>
+            </div>
+          </a>
+        `).join('');
+      }
+
+      // Favourites
+      const favsEl = document.getElementById('profFavsGrid');
+      if (favs.length === 0) {
+        favsEl.innerHTML = '<p style="font-size:13px;color:var(--text-muted);grid-column:1/-1;">No favourite games saved yet. Tap the heart icon on any game!</p>';
+      } else {
+        favsEl.innerHTML = favs.map(f => `
+          <a href="${esc(f.play_url || `play.html?id=${encodeURIComponent(f.game_key)}`)}" class="mini-game-card">
+            <img src="${esc(f.thumbnail_url || fallback)}" alt="${esc(f.game_title)}" loading="lazy" onerror="this.onerror=null;this.src='${esc(fallback)}';">
+            <div class="mini-game-body">
+              <div class="mini-game-title">${esc(f.game_title)}</div>
+              <div class="mini-game-meta">${esc(f.category || 'Arcade')}</div>
+            </div>
+          </a>
+        `).join('');
+      }
+
+      // Achievements
+      const achievements = window.HIDAMES_USER.getAchievements(profile, favs.length);
+      document.getElementById('profAchievements').innerHTML = achievements.map(a => `
+        <div class="ach-card ${a.unlocked ? 'unlocked' : ''}">
+          <span class="ach-icon">${a.icon}</span>
+          <div>
+            <div class="ach-name">${esc(a.name)}</div>
+            <div class="ach-desc">${esc(a.desc)}</div>
+          </div>
+        </div>
+      `).join('');
+
+      // Save Profile Handler
+      document.getElementById('editProfileForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const msg = document.getElementById('editProfileMsg');
+        msg.className = 'auth-msg';
+        msg.textContent = 'Saving changes...';
+        const res = await window.HIDAMES_USER.updateProfile(
+          document.getElementById('editDisplayName').value.trim(),
+          document.getElementById('editUsername').value.trim(),
+          document.getElementById('editBio').value.trim()
+        );
+        if (res.ok) {
+          msg.classList.add('success');
+          msg.textContent = 'Profile saved permanently!';
+          document.getElementById('profDisplayName').textContent = document.getElementById('editDisplayName').value.trim();
+          const u = document.getElementById('editUsername').value.trim();
+          if (u) document.getElementById('profUsername').textContent = `@${u.toLowerCase()}`;
+        } else {
+          msg.classList.add('error');
+          msg.textContent = res.error || 'Could not save profile.';
+        }
+      });
+
+      // Logout (never deletes saved data!)
+      document.getElementById('profileLogoutBtn').addEventListener('click', async () => {
+        await window.HIDAMES_AUTH.signOut();
+        window.location.replace('index.html');
+      });
+    });
+  </script>
+</body>
+</html>

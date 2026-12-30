@@ -110,7 +110,7 @@ window.HIDAMES_AUTH = {
     return data;
   },
 
-  async signUp(email, password, displayName) {
+  async signUp(email, password, displayName, username = '') {
     await this.ensureConfig();
     const client = this.getClient();
     if (!client) {
@@ -119,10 +119,28 @@ window.HIDAMES_AUTH = {
     const { data, error } = await client.auth.signUp({
       email,
       password,
-      options: { data: { display_name: displayName, role: 'player' } }
+      options: {
+        data: {
+          display_name: displayName,
+          username: username || displayName,
+          role: 'player'
+        }
+      }
     });
     if (error) throw error;
     return data;
+  },
+
+  async resetPassword(email) {
+    await this.ensureConfig();
+    const client = this.getClient();
+    if (!client) {
+      throw new Error('Supabase is not configured.');
+    }
+    const redirectTo = `${window.location.origin}/login.html`;
+    const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo });
+    if (error) throw error;
+    return true;
   },
 
   async signOut() {

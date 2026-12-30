@@ -1,27 +1,98 @@
 /* ==========================================================================
-   HIDAMES SHARED UI (MOBILE NAV, ACCOUNT MODAL, FAVORITE & RECENT EVENTS)
+   HIDAMES SHARED UI
+   - Smooth mobile hamburger navigation (auto-closes on link tap / Escape)
+   - Global password visibility eye toggle ([data-toggle-password])
+   - Permanent Supabase account nav status (links to login.html / profile.html)
+   - Favorites sync with Supabase (falls back to localStorage for guests)
    ========================================================================== */
 
 document.addEventListener('DOMContentLoaded', () => {
-  // Mobile menu toggle
+  initMobileDrawer();
+  initPasswordToggles();
+  initGlobalInteractions();
+  initAccountNavButton();
+});
+
+function initMobileDrawer() {
   const menuBtn = document.getElementById('mobileMenuBtn');
   const drawer = document.getElementById('mobileDrawer');
-  if (menuBtn && drawer) {
-    menuBtn.addEventListener('click', () => {
-      const isOpen = drawer.classList.toggle('open');
-      menuBtn.setAttribute('aria-expanded', String(isOpen));
-    });
+  if (!menuBtn || !drawer) return;
+
+  function setMenu(open) {
+    drawer.classList.toggle('open', open);
+    menuBtn.setAttribute('aria-expanded', String(open));
+    menuBtn.textContent = open ? '✕' : '☰';
   }
 
-  // Global favorite & recently played delegation
+  menuBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setMenu(!drawer.classList.contains('open'));
+  });
+
+  // Close drawer smoothly after clicking any link inside it
+  drawer.querySelectorAll('a').forEach(link => {
+    link.addEventListener('click', () => setMenu(false));
+  });
+
+  // Close when clicking outside
   document.addEventListener('click', (e) => {
+    if (drawer.classList.contains('open') && !drawer.contains(e.target) && !menuBtn.contains(e.target)) {
+      setMenu(false);
+    }
+  });
+
+  // Close on Escape
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && drawer.classList.contains('open')) {
+      setMenu(false);
+    }
+  });
+}
+
+function initPasswordToggles() {
+  document.addEventListener('click', (e) => {
+    const toggleBtn = e.target.closest('[data-toggle-password]');
+    if (!toggleBtn) return;
+
+    const targetId = toggleBtn.dataset.togglePassword;
+    const input = document.getElementById(targetId);
+    if (!input) return;
+
+    const showing = input.type === 'text';
+    input.type = showing ? 'password' : 'text';
+    toggleBtn.setAttribute('aria-pressed', String(!showing));
+    toggleBtn.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+    toggleBtn.title = showing ? 'Show password' : 'Hide password';
+
+    const openIcon = toggleBtn.querySelector('.eye-open');
+    const closedIcon = toggleBtn.querySelector('.eye-closed');
+    if (openIcon && closedIcon) {
+      openIcon.classList.toggle('hidden', !showing);
+      closedIcon.classList.toggle('hidden', showing);
+    }
+  });
+}
+
+function initGlobalInteractions() {
+  // Favorite & recently played delegation
+  document.addEventListener('click', async (e) => {
     const favBtn = e.target.closest('[data-fav-id]');
     if (favBtn && window.HIDAMES_CATALOG) {
       e.preventDefault();
+      e.stopPropagation();
       const id = favBtn.dataset.favId;
       const nowFav = window.HIDAMES_CATALOG.toggleFavorite(id);
       favBtn.classList.toggle('active', nowFav);
       favBtn.textContent = nowFav ? '♥' : '♡';
+
+      // Sync to Supabase if user is signed in
+      if (window.HIDAMES_USER && window.HIDAMES_CATALOG._cachedAll) {
+        const game = window.HIDAMES_CATALOG._cachedAll.find(g => g.id === id);
+        if (game) {
+          window.HIDAMES_USER.toggleFavoriteRemote(game).catch(() => {});
+        }
+      }
+
       document.dispatchEvent(new CustomEvent('hidames:favorites-changed', { detail: { id, nowFav } }));
       return;
     }
@@ -45,95 +116,34 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
   }
+}
 
-  initAccountModal();
-});
-
-async function initAccountModal() {
+async function initAccountNavButton() {
   const accountBtn = document.getElementById('navAccountBtn');
   if (!accountBtn) return;
 
-  // Update button label if logged in via Supabase
+  let signedInUser = null;
   if (window.HIDAMES_AUTH) {
-    const user = await window.HIDAMES_AUTH.getUser();
-    if (user) {
-      const name = (user.user_metadata && user.user_metadata.display_name) || user.email.split('@')[0];
-      accountBtn.textContent = name;
-      accountBtn.title = `Signed in as ${user.email}`;
-    }
+    try {
+      await window.HIDAMES_AUTH.ensureConfig();
+      signedInUser = await window.HIDAMES_AUTH.getUser();
+      if (signedInUser) {
+        const name = (signedInUser.user_metadata && signedInUser.user_metadata.display_name) || signedInUser.email.split('@')[0];
+        const shortName = name.length > 10 ? `${name.slice(0, 9)}…` : name;
+        accountBtn.textContent = `👤 ${shortName}`;
+        accountBtn.title = `My Profile (${signedInUser.email})`;
+
+        // Sync favourites list quietly for heart badges
+        if (window.HIDAMES_USER) {
+          window.HIDAMES_USER.fetchFavorites().catch(() => {});
+        }
+      } else {
+        accountBtn.textContent = 'Login';
+      }
+    } catch (e) {}
   }
 
-  accountBtn.addEventListener('click', async () => {
-    const modal = document.getElementById('authModal');
-    if (!modal) {
-      window.location.href = 'developers.html';
-      return;
-    }
-    modal.classList.remove('hidden');
-    renderAuthModalState();
+  accountBtn.addEventListener('click', () => {
+    window.location.href = signedInUser ? 'profile.html' : 'login.html';
   });
-
-  const closeBtn = document.getElementById('closeAuthModalBtn');
-  if (closeBtn) {
-    closeBtn.addEventListener('click', () => {
-      document.getElementById('authModal').classList.add('hidden');
-    });
-  }
 }
-
-async function renderAuthModalState() {
-  const notice = document.getElementById('authBackendNotice');
-  const formWrap = document.getElementById('authFormWrap');
-  const profileWrap = document.getElementById('authProfileWrap');
-  if (!notice || !formWrap || !profileWrap) return;
-
-  const configured = window.HIDAMES_AUTH && window.HIDAMES_AUTH.isConfigured();
-  notice.classList.toggle('hidden', configured);
-
-  if (!configured) {
-    formWrap.classList.remove('hidden');
-    profileWrap.classList.add('hidden');
-    return;
-  }
-
-  const user = await window.HIDAMES_AUTH.getUser();
-  if (user) {
-    formWrap.classList.add('hidden');
-    profileWrap.classList.remove('hidden');
-    const emailEl = document.getElementById('authUserEmail');
-    if (emailEl) emailEl.textContent = user.email;
-  } else {
-    formWrap.classList.remove('hidden');
-    profileWrap.classList.add('hidden');
-  }
-}
-
-window.handleHidamesAuthSubmit = async function (mode) {
-  const email = (document.getElementById('authEmailInput').value || '').trim();
-  const password = document.getElementById('authPasswordInput').value || '';
-  const name = (document.getElementById('authNameInput') ? document.getElementById('authNameInput').value : '').trim();
-  const msgEl = document.getElementById('authStatusMsg');
-
-  if (!email || !password) {
-    if (msgEl) msgEl.textContent = 'Please enter your email and password.';
-    return;
-  }
-
-  try {
-    if (msgEl) msgEl.textContent = mode === 'signup' ? 'Creating account...' : 'Signing in...';
-    if (mode === 'signup') {
-      await window.HIDAMES_AUTH.signUp(email, password, name || email.split('@')[0]);
-      if (msgEl) msgEl.textContent = 'Account created! Check your email to confirm if required.';
-    } else {
-      await window.HIDAMES_AUTH.signIn(email, password);
-      window.location.reload();
-    }
-  } catch (err) {
-    if (msgEl) msgEl.textContent = err.message || 'Authentication failed.';
-  }
-};
-
-window.handleHidamesSignOut = async function () {
-  await window.HIDAMES_AUTH.signOut();
-  window.location.reload();
-};

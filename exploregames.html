@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Explore popular HTML5 browser games on HIDAMES across Action, Adventure, Racing, Sports, Football, Shooting, Puzzle, Multiplayer, Arcade, Strategy, Casual, Brain Games & Kids Games.">
+  <meta name="description" content="Explore popular HTML5 browser games on HIDAMES across Action, Adventure, Arcade, Racing, Puzzle, Sports, Multiplayer, Shooting, Strategy, Casual, Girls, Simulation & Brain Games.">
   <meta name="theme-color" content="#0c0c0e">
   <title>Explore Games — HIDAMES</title>
 
@@ -29,7 +29,7 @@
       <div class="nav-actions">
         <button type="button" class="nav-icon-btn" id="navSearchBtn" title="Search games" aria-label="Search games">🔍</button>
         <button type="button" class="btn-outline" id="navAccountBtn">Login</button>
-        <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-expanded="false">MENU</button>
+        <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open menu" aria-expanded="false">☰</button>
       </div>
     </div>
 
@@ -39,6 +39,7 @@
       <a href="#categoriesSection">Categories</a>
       <a href="developers.html">Developers</a>
       <a href="about.html">About</a>
+      <a href="login.html">Log In / Create Account</a>
     </div>
   </header>
 
@@ -79,14 +80,14 @@
 
     <div class="container explore-content">
 
-      <!-- Active Filter Results (shown when searching or selecting category/source) -->
+      <!-- Active Filter Results -->
       <section class="section-block hidden" id="filteredSection">
         <div class="section-head">
           <div>
             <p class="section-eyebrow">FILTERED RESULTS</p>
             <h2 id="filteredHeading">Matching Games</h2>
           </div>
-          <button type="button" class="btn-outline" id="clearFiltersBtn">✕ Clear Filters</button>
+          <button type="button" class="btn-outline" id="clearFiltersBtn">✕ Clear</button>
         </div>
         <div class="games-grid" id="filteredGrid"></div>
         <p class="empty-catalog-msg hidden" id="noGamesMessage">No games matched your search. Try another keyword or category.</p>
@@ -95,7 +96,19 @@
       <!-- Curated Showcase Sections -->
       <div id="curatedSections">
 
-        <!-- 1. Featured Games -->
+        <!-- 1. Trending Games (Official GameMonetize feed or honest Recently Added fallback) -->
+        <section class="section-block" id="trendingSection">
+          <div class="section-head">
+            <div>
+              <p class="section-eyebrow" id="trendingEyebrow">LIVE FEED</p>
+              <h2 id="trendingHeading">Trending Games</h2>
+            </div>
+            <span class="honesty-note" id="trendingNote"></span>
+          </div>
+          <div class="games-grid" id="trendingGrid"></div>
+        </section>
+
+        <!-- 2. Featured Games -->
         <section class="section-block" id="featuredSection">
           <div class="section-head">
             <div>
@@ -106,7 +119,18 @@
           <div class="games-grid" id="featuredGrid"></div>
         </section>
 
-        <!-- 2. Most Popular Games -->
+        <!-- 3. Browse by Category -->
+        <section class="section-block" id="categoriesSection">
+          <div class="section-head">
+            <div>
+              <p class="section-eyebrow">ALL GENRES</p>
+              <h2>Browse by Category</h2>
+            </div>
+          </div>
+          <div class="browse-cats-grid" id="browseCategoriesGrid"></div>
+        </section>
+
+        <!-- 4. Most Popular Games -->
         <section class="section-block" id="popularSection">
           <div class="section-head">
             <div>
@@ -118,18 +142,7 @@
           <div class="games-grid" id="popularGrid"></div>
         </section>
 
-        <!-- 3. Trending Games -->
-        <section class="section-block" id="trendingSection">
-          <div class="section-head">
-            <div>
-              <p class="section-eyebrow">RISING NOW</p>
-              <h2>Trending Games</h2>
-            </div>
-          </div>
-          <div class="games-grid" id="trendingGrid"></div>
-        </section>
-
-        <!-- 4. Most Played Games -->
+        <!-- 5. Most Played Games -->
         <section class="section-block" id="mostPlayedSection">
           <div class="section-head">
             <div>
@@ -141,7 +154,7 @@
           <div class="games-grid" id="mostPlayedGrid"></div>
         </section>
 
-        <!-- 5. Recently Added -->
+        <!-- 6. Recently Added -->
         <section class="section-block" id="recentSection">
           <div class="section-head">
             <div>
@@ -152,56 +165,10 @@
           <div class="games-grid" id="recentGrid"></div>
         </section>
 
-        <!-- 6. Browse by Category -->
-        <section class="section-block" id="categoriesSection">
-          <div class="section-head">
-            <div>
-              <p class="section-eyebrow">ALL GENRES</p>
-              <h2>Browse by Category</h2>
-            </div>
-          </div>
-          <div class="browse-cats-grid" id="browseCategoriesGrid"></div>
-        </section>
-
       </div>
 
     </div>
   </main>
-
-  <!-- Account Modal -->
-  <div class="modal-overlay hidden" id="authModal">
-    <div class="modal-card">
-      <button type="button" class="modal-close" id="closeAuthModalBtn" aria-label="Close">✕</button>
-      <h2 style="margin-bottom:6px;">HIDAMES Account</h2>
-      <p style="font-size:12px;color:var(--text-muted);margin-bottom:14px;">Sign in to save favorites and submit games.</p>
-      <div class="backend-notice hidden" id="authBackendNotice">
-        Configure Supabase in <code>js/hidames-config.js</code> to enable accounts.
-      </div>
-      <div id="authFormWrap">
-        <div class="form-field">
-          <label for="authNameInput">Display Name (for Sign Up)</label>
-          <input type="text" id="authNameInput" placeholder="Your name">
-        </div>
-        <div class="form-field">
-          <label for="authEmailInput">Email</label>
-          <input type="email" id="authEmailInput" placeholder="you@example.com">
-        </div>
-        <div class="form-field">
-          <label for="authPasswordInput">Password</label>
-          <input type="password" id="authPasswordInput" placeholder="••••••••">
-        </div>
-        <p id="authStatusMsg" style="font-size:12px;color:var(--gold);margin-bottom:10px;"></p>
-        <div style="display:flex;gap:10px;">
-          <button type="button" class="btn-gold" style="flex:1;" onclick="handleHidamesAuthSubmit('signin')">Sign In</button>
-          <button type="button" class="btn-outline" style="flex:1;" onclick="handleHidamesAuthSubmit('signup')">Sign Up</button>
-        </div>
-      </div>
-      <div id="authProfileWrap" class="hidden">
-        <p style="font-size:13px;margin-bottom:14px;">Signed in as <strong id="authUserEmail" style="color:var(--gold);"></strong></p>
-        <button type="button" class="btn-outline" style="width:100%;" onclick="handleHidamesSignOut()">Sign Out</button>
-      </div>
-    </div>
-  </div>
 
   <!-- Unified Footer -->
   <footer class="site-footer">
@@ -224,6 +191,9 @@
         <div class="footer-col">
           <h4>Platform</h4>
           <ul>
+            <li><a href="login.html">Log In</a></li>
+            <li><a href="signup.html">Create Account</a></li>
+            <li><a href="profile.html">My Profile</a></li>
             <li><a href="developers.html">Developer Portal</a></li>
             <li><a href="about.html">About HIDAMES</a></li>
             <li><a href="admin/login.html">Admin Portal</a></li>
@@ -232,14 +202,14 @@
       </div>
       <div class="footer-bottom">
         <div class="developer-credit">
-          <span>Designed &amp; Developed by</span>
-          <a href="https://www.instagram.com/adnannhasankhan/" target="_blank" rel="noopener noreferrer" class="developer-link">
+          <span>Follow</span>
+          <a href="https://www.instagram.com/hidamesofficial/" target="_blank" rel="noopener noreferrer" class="developer-link" aria-label="Follow HIDAMES on Instagram">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="2" y="2" width="20" height="20" rx="5"/>
               <circle cx="12" cy="12" r="4"/>
               <circle cx="18" cy="6" r="1" fill="currentColor" stroke="none"/>
             </svg>
-            <span>adnannhasankhan</span>
+            <span>@hidamesofficial</span>
           </a>
         </div>
         <p class="copyright">© 2026 HIDAMES. All rights reserved.</p>
@@ -249,6 +219,7 @@
 
   <script src="js/hidames-config.js"></script>
   <script src="js/games-catalog.js"></script>
+  <script src="js/user-progress.js"></script>
   <script src="js/shared-ui.js"></script>
   <script src="exploregames.js"></script>
 </body>
