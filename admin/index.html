@@ -12,11 +12,27 @@
 </head>
 <body>
 
-  <!-- Auth Gate Loader (shown until admin role is verified server-side via Supabase) -->
+  <!-- Auth Gate Loader (shown until admin role is verified server-side) -->
   <div id="adminAuthGate" class="login-shell">
     <div class="login-card" style="text-align:center;">
       <div class="logo">HID<span>AMES</span></div>
       <p style="color:var(--muted);font-size:13px;margin-top:10px;">Verifying administrator session...</p>
+    </div>
+  </div>
+
+  <!-- 403 Access Denied View (shown to authenticated non-admin accounts) -->
+  <div id="adminAccessDenied" class="login-shell hidden">
+    <div class="login-card" style="text-align:center;">
+      <div class="logo">HID<span>AMES</span></div>
+      <div><span class="login-badge" style="color:#ff8a80;">403 • Access Denied</span></div>
+      <h1 style="font-size:22px;font-weight:900;margin:10px 0 6px;">Administrator Access Required</h1>
+      <p id="accessDeniedReason" style="color:var(--muted);font-size:13px;margin-bottom:18px;">
+        Your signed-in account does not have administrator privileges to view or manage this portal.
+      </p>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <a href="../index.html" class="btn-gold" style="width:100%;">Return to HIDAMES</a>
+        <button type="button" class="btn-outline" id="deniedLogoutBtn" style="width:100%;">Sign Out &amp; Switch Account</button>
+      </div>
     </div>
   </div>
 
@@ -33,6 +49,7 @@
         <button type="button" class="nav-item" data-view="games">🎮 Manage Games</button>
         <button type="button" class="nav-item" data-view="gamemonetize">🌐 GameMonetize</button>
         <button type="button" class="nav-item" data-view="categories">🏷️ Categories</button>
+        <button type="button" class="nav-item" data-view="users">👥 Users</button>
       </nav>
 
       <div class="sidebar-footer">
@@ -225,6 +242,28 @@
               <button type="submit" class="btn-gold">+ Add Category</button>
             </form>
             <div id="adminCategoriesList" class="admin-games-list"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 5: USERS MANAGEMENT -->
+        <section class="admin-view hidden" id="view-users">
+          <div class="card-box">
+            <div class="card-head">
+              <h2>Registered Users &amp; Roles</h2>
+              <button type="button" class="btn-outline" id="refreshUsersBtn">↻ Refresh Users</button>
+            </div>
+            <div class="toolbar-row">
+              <input type="search" id="adminUsersSearch" placeholder="Search by email, username, or display name...">
+              <select id="adminUsersRoleFilter">
+                <option value="all">All Roles</option>
+                <option value="player">Players</option>
+                <option value="developer">Developers</option>
+                <option value="admin">Admins</option>
+              </select>
+            </div>
+            <div id="adminUsersList" class="admin-games-list">
+              <p class="empty-msg">Loading users...</p>
+            </div>
           </div>
         </section>
 

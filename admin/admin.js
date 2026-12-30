@@ -10,6 +10,7 @@
   let adminUser = null;
   let allGames = [];
   let categories = [];
+  let users = [];
   let currentPage = 1;
   const PAGE_SIZE = 10;
   let pendingDeleteId = null;
@@ -30,19 +31,96 @@
       : esc(window.HIDAMES_CATALOG.FALLBACK_THUMB);
   }
 
+  function showAccessDenied(reasonText) {
+    document.getElementById('adminAuthGate').classList.add('hidden');
+    document.getElementById('adminApp').classList.add('hidden');
+    const deniedEl = document.getElementById('adminAccessDenied');
+    deniedEl.classList.remove('hidden');
+    const reasonEl = document.getElementById('accessDeniedReason');
+    if (reasonEl && reasonText) {
+      reasonEl.textContent = reasonText;
+    }
+    const deniedLogoutBtn = document.getElementById('deniedLogoutBtn');
+    if (deniedLogoutBtn) {
+      deniedLogoutBtn.onclick = async () => {
+        await window.HIDAMES_AUTH.signOut();
+        window.location.replace('login.html');
+      };
+    }
+  }
+
+  async function verifyAdminServerSide(session) {
+    if (!session || !session.access_token) {
+      return { ok: false, status: 401, reason: 'unauthenticated' };
+    }
+    try {
+      const res = await fetch('/api/admin/verify', {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${session.access_token}`
+        },
+        cache: 'no-store'
+      });
+      if (res.status === 404 || res.status === 405) {
+        // Fallback for local static previews without Vercel serverless functions
+        const localCheck = await window.HIDAMES_AUTH.isAdmin();
+        return {
+          ok: localCheck.ok,
+          status: localCheck.ok ? 200 : (localCheck.reason === 'unauthenticated' ? 401 : 403),
+          reason: localCheck.reason,
+          error: localCheck.error,
+          user: localCheck.user
+        };
+      }
+      const payload = await res.json().catch(() => ({}));
+      return {
+        ok: res.ok && payload.ok === true,
+        status: res.status,
+        reason: payload.reason || (res.status === 401 ? 'unauthenticated' : 'forbidden'),
+        error: payload.error || ''
+      };
+    } catch (err) {
+      // Fallback to Supabase RPC check if endpoint is unreachable
+      const localCheck = await window.HIDAMES_AUTH.isAdmin();
+      return {
+        ok: localCheck.ok,
+        status: localCheck.ok ? 200 : (localCheck.reason === 'unauthenticated' ? 401 : 403),
+        reason: localCheck.reason,
+        error: localCheck.error,
+        user: localCheck.user
+      };
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', async () => {
     await window.HIDAMES_AUTH.ensureConfig();
-    const check = await window.HIDAMES_AUTH.isAdmin();
+    const session = await window.HIDAMES_AUTH.getSession();
 
-    if (!check.ok) {
+    // 1. Unauthenticated visitors -> redirect to admin login page
+    if (!session || !session.user) {
       window.location.replace('login.html');
       return;
     }
 
+    // 2. Server-side JWT + database is_admin() verification
+    const verified = await verifyAdminServerSide(session);
+    if (!verified.ok) {
+      if (verified.status === 401 || verified.reason === 'unauthenticated') {
+        window.location.replace('login.html');
+        return;
+      }
+      // 3. Authenticated non-admin -> render explicit 403 Access Denied view
+      showAccessDenied(
+        verified.error || 'Access denied: your account does not have administrator privileges.'
+      );
+      return;
+    }
+
     sb = window.HIDAMES_AUTH.getClient();
-    adminUser = check.user;
+    adminUser = session.user;
     document.getElementById('adminUserEmail').textContent = adminUser.email;
     document.getElementById('adminAuthGate').classList.add('hidden');
+    document.getElementById('adminAccessDenied').classList.add('hidden');
     document.getElementById('adminApp').classList.remove('hidden');
 
     bindUIEvents();
@@ -81,7 +159,8 @@
       dashboard: 'Dashboard Overview',
       games: 'Game Management',
       gamemonetize: 'GameMonetize Integration',
-      categories: 'Manage Categories'
+      categories: 'Manage Categories',
+      users: 'Users & Roles'
     };
     document.getElementById('topbarTitle').textContent = titles[view] || 'Admin';
     document.querySelectorAll('.sidebar-nav .nav-item').forEach(btn => {
@@ -123,6 +202,10 @@
     document.getElementById('loadGmFeedBtn').addEventListener('click', loadGameMonetizeFeed);
     document.getElementById('importAllGmBtn').addEventListener('click', importAllNewFromFeed);
     document.getElementById('addCategoryForm').addEventListener('submit', handleAddCategory);
+    document.getElementById('refreshUsersBtn').addEventListener('click', fetchUsers);
+    ['adminUsersSearch', 'adminUsersRoleFilter'].forEach(id => {
+      document.getElementById(id).addEventListener('input', renderUsersList);
+    });
 
     // Search / Filter / Sort / Pagination
     ['adminSearchInput', 'adminCatFilter', 'adminStatusFilter', 'adminSortSelect'].forEach(id => {
@@ -158,7 +241,7 @@
   }
 
   async function refreshAll() {
-    await Promise.all([fetchCategories(), fetchGames()]);
+    await Promise.all([fetchCategories(), fetchGames(), fetchUsers()]);
     renderDashboard();
     renderGamesTable();
     renderCategoriesList();
@@ -445,8 +528,19 @@
   window.adminPreviewById = function (id) {
     const g = allGames.find(x => x.id === id);
     if (!g) return;
+    let previewUrl = '';
+    if (g.hosting_method === 'internal') {
+      const clean = String(g.game_url || '').replace(/^\/+/, '');
+      if (/^[a-z0-9_-]+\.html$/i.test(clean)) previewUrl = `../${clean}`;
+    } else if (String(g.game_url || '').startsWith('https://')) {
+      previewUrl = g.game_url;
+    }
+    if (!previewUrl) {
+      showToast('Invalid or unsupported preview URL (HTTPS required).', true);
+      return;
+    }
     document.getElementById('sandboxTitle').textContent = `Isolated Preview: ${g.title}`;
-    document.getElementById('sandboxFrame').src = g.hosting_method === 'internal' ? `../${g.game_url}` : g.game_url;
+    document.getElementById('sandboxFrame').src = previewUrl;
     document.getElementById('sandboxPreviewModal').classList.remove('hidden');
   };
 
@@ -724,5 +818,85 @@
       showToast(`Category "${slug}" deleted.`);
       await refreshAll();
     }
+  };
+
+  // Users & Roles Management (backed by admin-only SECURITY DEFINER RPCs)
+  async function fetchUsers() {
+    const listEl = document.getElementById('adminUsersList');
+    if (!listEl) return;
+
+    const { data, error } = await sb.rpc('admin_list_users');
+    if (error) {
+      users = [];
+      listEl.innerHTML = `<p class="empty-msg">Unable to load users: ${esc(error.message)}. Run the updated supabase-schema.sql to enable user management RPCs.</p>`;
+      return;
+    }
+    users = Array.isArray(data) ? data : [];
+    renderUsersList();
+  }
+
+  function renderUsersList() {
+    const listEl = document.getElementById('adminUsersList');
+    if (!listEl) return;
+
+    const q = (document.getElementById('adminUsersSearch').value || '').trim().toLowerCase();
+    const roleFilter = document.getElementById('adminUsersRoleFilter').value || 'all';
+
+    const filtered = users.filter(u => {
+      const mR = roleFilter === 'all' || u.role === roleFilter;
+      const mQ = !q ||
+        String(u.email || '').toLowerCase().includes(q) ||
+        String(u.username || '').toLowerCase().includes(q) ||
+        String(u.display_name || '').toLowerCase().includes(q);
+      return mR && mQ;
+    });
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<p class="empty-msg">No matching users found.</p>';
+      return;
+    }
+
+    listEl.innerHTML = filtered.map(u => {
+      const isSelf = adminUser && u.id === adminUser.id;
+      const joined = u.created_at ? new Date(u.created_at).toLocaleDateString() : '—';
+      return `
+        <div class="admin-game-row">
+          <div class="game-row-info">
+            <div>
+              <div class="game-row-title">${esc(u.display_name || u.username || 'Player')} ${u.username ? `<span style="color:var(--gold);font-size:12px;">@${esc(u.username)}</span>` : ''} ${isSelf ? '<span class="pill pill-approved">You</span>' : ''}</div>
+              <div class="game-row-meta">
+                ${esc(u.email || '—')} • Level ${Number(u.level || 1)} (${Number(u.xp || 0)} XP) • ${Number(u.total_games_played || 0)} plays • Joined ${joined}
+              </div>
+            </div>
+          </div>
+          <div class="game-row-actions">
+            <select class="role-select" aria-label="Change role for ${esc(u.email || u.display_name || 'user')}" ${isSelf ? 'disabled' : ''} onchange="adminChangeUserRole('${esc(u.id)}', this.value)">
+              <option value="player" ${u.role === 'player' ? 'selected' : ''}>Player</option>
+              <option value="developer" ${u.role === 'developer' ? 'selected' : ''}>Developer</option>
+              <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option>
+            </select>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  window.adminChangeUserRole = async function (targetUserId, newRole) {
+    const { data, error } = await sb.rpc('admin_set_user_role', {
+      target_user_id: targetUserId,
+      new_role: newRole
+    });
+    if (error) {
+      showToast(error.message, true);
+      await fetchUsers();
+      return;
+    }
+    if (!data || data.ok !== true) {
+      showToast((data && data.error) || 'Failed to update role.', true);
+      await fetchUsers();
+      return;
+    }
+    showToast(`Updated user role to "${newRole}".`);
+    await fetchUsers();
   };
 })();

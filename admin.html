@@ -3,113 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="HIDAMES Admin Dashboard — Review, preview, approve, reject, and manage published games.">
+  <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#0c0c0e">
-  <title>Admin Dashboard — HIDAMES</title>
-
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="assets/shared.css">
-  <link rel="stylesheet" href="developers.css">
+  <title>Redirecting — HIDAMES</title>
+  <meta http-equiv="refresh" content="0;url=/admin/index.html">
+  <script>
+    window.location.replace('/admin/index.html');
+  </script>
 </head>
-<body>
-
-  <header class="site-header">
-    <div class="nav-inner">
-      <a href="index.html" class="logo">HID<span>AMES</span></a>
-      <nav class="nav-links" aria-label="Main navigation">
-        <a href="index.html">Home</a>
-        <a href="exploregames.html">Explore Games</a>
-        <a href="developers.html">Developers</a>
-        <a href="admin.html" aria-current="page">Admin</a>
-      </nav>
-      <div class="nav-actions">
-        <button type="button" class="btn-outline" id="adminSignOutBtn">Sign Out</button>
-        <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open menu" aria-expanded="false">☰</button>
-      </div>
-    </div>
-    <div class="mobile-drawer" id="mobileDrawer">
-      <a href="index.html">Home</a>
-      <a href="exploregames.html">Explore Games</a>
-      <a href="developers.html">Developers</a>
-      <a href="admin.html" aria-current="page">Admin</a>
-    </div>
-  </header>
-
-  <main class="container" style="padding-top:26px;padding-bottom:56px;flex:1;">
-    <section class="dev-hero-bar" style="margin-bottom:18px;">
-      <div>
-        <p class="section-eyebrow">ADMINISTRATION</p>
-        <h1>HIDAMES Review &amp; Moderation</h1>
-        <p class="dev-hero-sub">Preview submissions in an isolated sandbox before approving them for players.</p>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="btn-outline" id="filterPendingBtn">Pending Queue</button>
-        <button type="button" class="btn-outline" id="filterAllBtn">All Submissions</button>
-      </div>
-    </section>
-
-    <div class="backend-notice hidden" id="adminBackendNotice">
-      <strong>Backend Configuration Required:</strong> Admin authentication and moderation require Supabase credentials in <code>js/hidames-config.js</code> and an admin role in the <code>profiles</code> table (see <code>supabase-schema.sql</code>).
-    </div>
-
-    <!-- Admin Login Card -->
-    <section class="submit-card" id="adminLoginCard" style="max-width:440px;margin:0 auto 20px;">
-      <h2>Admin Sign In</h2>
-      <p class="submit-sub">Sign in with an authorized HIDAMES administrator account.</p>
-      <div class="form-field">
-        <label for="adminEmail">Admin Email</label>
-        <input type="email" id="adminEmail" placeholder="admin@hidames.com">
-      </div>
-      <div class="form-field">
-        <label for="adminPassword">Password</label>
-        <input type="password" id="adminPassword" placeholder="••••••••">
-      </div>
-      <p id="adminAuthMsg" class="submit-status"></p>
-      <button type="button" class="btn-gold w-full" id="adminLoginBtn">Sign In to Admin Panel</button>
-    </section>
-
-    <!-- Admin Review Queue -->
-    <section class="overview-list-card hidden" id="adminQueueSection">
-      <div class="overview-head">
-        <h2>Game Submissions</h2>
-        <button type="button" class="btn-outline" id="adminRefreshBtn">↻ Refresh</button>
-      </div>
-      <div id="adminGamesList" class="games-overview-list"></div>
-    </section>
-  </main>
-
-  <!-- Isolated Sandbox Preview Modal -->
-  <div class="modal-overlay hidden" id="adminPreviewModal">
-    <div class="modal-card" style="max-width:780px;">
-      <button type="button" class="modal-close" id="closeAdminPreviewBtn" aria-label="Close">✕</button>
-      <h3 id="previewGameTitle" style="margin-bottom:10px;">Isolated Sandbox Preview</h3>
-      <p style="font-size:11px;color:var(--gold);margin-bottom:10px;">Running with restricted sandbox (no same-origin access to HIDAMES).</p>
-      <iframe id="adminPreviewFrame" sandbox="allow-scripts" style="width:100%;height:420px;border:1px solid var(--border-subtle);border-radius:10px;background:#08080a;"></iframe>
-    </div>
-  </div>
-
-  <footer class="site-footer">
-    <div class="container">
-      <div class="footer-bottom" style="padding-top:0;">
-        <div class="developer-credit">
-          <span>Follow</span>
-          <a href="https://www.instagram.com/hidamesofficial/" target="_blank" rel="noopener noreferrer" class="developer-link" aria-label="Follow HIDAMES on Instagram">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="2" y="2" width="20" height="20" rx="5"/>
-              <circle cx="12" cy="12" r="4"/>
-              <circle cx="18" cy="6" r="1" fill="currentColor" stroke="none"/>
-            </svg>
-            <span>@hidamesofficial</span>
-          </a>
-        </div>
-        <p class="copyright">© 2026 HIDAMES. All rights reserved.</p>
-      </div>
-    </div>
-  </footer>
-
-  <script src="js/hidames-config.js"></script>
-  <script src="js/games-catalog.js"></script>
-  <script src="js/shared-ui.js"></script>
-  <script src="admin.js"></script>
+<body style="background:#0c0c0e;color:#a5a5ae;font-family:Arial,Helvetica,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;">
+  <p>Redirecting to the protected portal...</p>
 </body>
 </html>

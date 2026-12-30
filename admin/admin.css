@@ -195,6 +195,53 @@ button, input, select, textarea {
   border-color: var(--gold);
 }
 
+.password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-wrap input {
+  padding-right: 42px;
+}
+
+.eye-toggle-btn {
+  position: absolute;
+  right: 6px;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.eye-toggle-btn:hover {
+  color: var(--gold);
+  background: rgba(213, 173, 101, 0.1);
+}
+
+.role-select {
+  background: var(--bg-nav);
+  border: 1px solid var(--border-gold);
+  color: #fff;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  outline: none;
+}
+
+.role-select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .notice-box {
   background: rgba(213, 173, 101, 0.08);
   border: 1px solid var(--border-gold);

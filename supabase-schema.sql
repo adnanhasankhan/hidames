@@ -33,6 +33,12 @@ create policy "Users can view own profile"
   to authenticated
   using (auth.uid() = id);
 
+drop policy if exists "Admins can view all profiles" on public.profiles;
+create policy "Admins can view all profiles"
+  on public.profiles for select
+  to authenticated
+  using (public.is_admin());
+
 drop policy if exists "Users can update own display_name" on public.profiles;
 drop policy if exists "Users can update own profile fields" on public.profiles;
 create policy "Users can update own profile fields"
@@ -40,6 +46,29 @@ create policy "Users can update own profile fields"
   to authenticated
   using (auth.uid() = id)
   with check (auth.uid() = id);
+
+-- Defense-in-depth trigger: blocks direct client tampering with role, XP, level & play count
+create or replace function public.protect_profile_privileged_columns()
+returns trigger
+language plpgsql
+as $$
+begin
+  if current_user in ('authenticated', 'anon') then
+    if new.role is distinct from old.role
+       or new.xp is distinct from old.xp
+       or new.level is distinct from old.level
+       or new.total_games_played is distinct from old.total_games_played then
+      raise exception 'permission denied: privileged profile fields cannot be modified directly';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_protect_profile_privileged_columns on public.profiles;
+create trigger trg_protect_profile_privileged_columns
+  before update on public.profiles
+  for each row execute procedure public.protect_profile_privileged_columns();
 
 -- Helper: securely checks if the current authenticated user is an admin
 create or replace function public.is_admin()
@@ -120,6 +149,7 @@ create policy "Public can read categories"
 drop policy if exists "Admins can manage categories" on public.game_categories;
 create policy "Admins can manage categories"
   on public.game_categories for all
+  to authenticated
   using (public.is_admin())
   with check (public.is_admin());
 
@@ -184,16 +214,26 @@ create policy "Anyone can view approved games"
 drop policy if exists "Developers view own submissions" on public.games;
 create policy "Developers view own submissions"
   on public.games for select
+  to authenticated
   using (auth.uid() = developer_id);
 
 drop policy if exists "Authenticated users can submit pending games" on public.games;
 create policy "Authenticated users can submit pending games"
   on public.games for insert
-  with check (auth.uid() = developer_id and status = 'pending');
+  to authenticated
+  with check (
+    auth.uid() = developer_id
+    and status = 'pending'
+    and is_featured = false
+    and is_popular = false
+    and plays = 0
+    and admin_feedback is null
+  );
 
 drop policy if exists "Admins full access to games" on public.games;
 create policy "Admins full access to games"
   on public.games for all
+  to authenticated
   using (public.is_admin())
   with check (public.is_admin());
 
@@ -481,12 +521,100 @@ create policy "Authenticated upload game zips"
   to authenticated
   with check (bucket_id = 'game-uploads' and (storage.foldername(name))[1] = auth.uid()::text);
 
+drop policy if exists "Admins manage all game zips" on storage.objects;
+create policy "Admins manage all game zips"
+  on storage.objects for all
+  to authenticated
+  using (bucket_id = 'game-uploads' and public.is_admin())
+  with check (bucket_id = 'game-uploads' and public.is_admin());
+
+-- 8B. Secure Admin-Only User Management RPCs
+create or replace function public.admin_list_users()
+returns table (
+  id uuid,
+  email text,
+  display_name text,
+  username text,
+  role text,
+  level integer,
+  xp integer,
+  total_games_played integer,
+  created_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'forbidden: admin role required' using errcode = '42501';
+  end if;
+
+  return query
+  select
+    p.id,
+    u.email::text,
+    p.display_name,
+    p.username,
+    p.role,
+    p.level,
+    p.xp,
+    p.total_games_played,
+    p.created_at
+  from public.profiles p
+  left join auth.users u on u.id = p.id
+  order by p.created_at desc
+  limit 200;
+end;
+$$;
+
+create or replace function public.admin_set_user_role(
+  target_user_id uuid,
+  new_role text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'forbidden: admin role required' using errcode = '42501';
+  end if;
+
+  if new_role not in ('player', 'developer', 'admin') then
+    return jsonb_build_object('ok', false, 'error', 'Invalid role specified.');
+  end if;
+
+  if target_user_id = auth.uid() and new_role <> 'admin' then
+    return jsonb_build_object('ok', false, 'error', 'You cannot remove your own admin role.');
+  end if;
+
+  update public.profiles
+  set role = new_role, updated_at = now()
+  where id = target_user_id;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'User profile not found.');
+  end if;
+
+  return jsonb_build_object('ok', true, 'user_id', target_user_id, 'role', new_role);
+end;
+$$;
+
 -- 9. Schema, Function & Table Grants (required by PostgREST before RLS policies run)
 grant usage on schema public to anon, authenticated;
+revoke execute on function public.is_admin() from public, anon;
 grant execute on function public.is_admin() to authenticated;
 grant execute on function public.increment_game_plays(uuid) to anon, authenticated;
+revoke execute on function public.record_user_game_play(text, text, text, text, text, uuid) from public, anon;
 grant execute on function public.record_user_game_play(text, text, text, text, text, uuid) to authenticated;
+revoke execute on function public.update_user_profile(text, text, text) from public, anon;
 grant execute on function public.update_user_profile(text, text, text) to authenticated;
+revoke execute on function public.admin_list_users() from public, anon;
+grant execute on function public.admin_list_users() to authenticated;
+revoke execute on function public.admin_set_user_role(uuid, text) from public, anon;
+grant execute on function public.admin_set_user_role(uuid, text) to authenticated;
 
 revoke all on table public.profiles from anon, authenticated;
 grant select on table public.profiles to authenticated;
