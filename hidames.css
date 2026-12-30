@@ -76,21 +76,21 @@
 }
 
 .hero-actions-primary {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: center;
+  gap: 10px;
   margin-bottom: 12px;
-  max-width: 100%;
+  width: 100%;
+  max-width: 540px;
   flex-wrap: nowrap;
 }
 
-.hero-action-divider {
-  color: var(--border-gold);
-  font-size: 20px;
-  font-weight: 300;
-  line-height: 1;
-  user-select: none;
-  flex-shrink: 0;
+.hero-actions-primary .btn-gold {
+  flex: 1;
+  min-width: 0;
+  justify-content: center;
+  text-align: center;
 }
 
 .hero-cta-row {
@@ -239,14 +239,12 @@
     flex-direction: column;
   }
   .hero-actions-primary {
+    max-width: 100%;
     gap: 8px;
   }
   .hero-actions-primary .btn-gold {
-    padding: 9px 12px;
+    padding: 10px 8px;
     font-size: 12px;
-  }
-  .hero-action-divider {
-    font-size: 17px;
   }
   .home-games-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
