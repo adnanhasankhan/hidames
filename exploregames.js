@@ -18,11 +18,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   const noGamesMsg = document.getElementById('noGamesMessage');
   const curatedSections = document.getElementById('curatedSections');
   const clearFiltersBtn = document.getElementById('clearFiltersBtn');
+  const loadMoreBtn = document.getElementById('loadMoreBtn');
 
   let allGames = [];
   let trendingGames = [];
   let categories = [];
   let selectedCategory = 'all';
+  let currentMatches = [];
+  let visibleCount = 60;
+  const LOAD_STEP = 60;
 
   const urlParams = new URLSearchParams(window.location.search);
   const initialCat = urlParams.get('category');
@@ -54,6 +58,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     syncChipActive();
     applyFilters();
   });
+
+  if (loadMoreBtn) {
+    loadMoreBtn.addEventListener('click', () => {
+      visibleCount += LOAD_STEP;
+      renderFilteredSlice();
+    });
+  }
 
   function renderStatusLine() {
     const dbCount = catalog._dbStatus ? catalog._dbStatus.count : 0;
@@ -240,11 +251,29 @@ document.addEventListener('DOMContentLoaded', async () => {
       : `Matching Games (${matches.length})`;
 
     if (matches.length === 0) {
+      currentMatches = [];
       filteredGrid.innerHTML = '';
+      if (loadMoreBtn) loadMoreBtn.classList.add('hidden');
       noGamesMsg.classList.remove('hidden');
     } else {
       noGamesMsg.classList.add('hidden');
-      filteredGrid.innerHTML = matches.map(g => catalog.renderGameCard(g)).join('');
+      currentMatches = matches;
+      visibleCount = LOAD_STEP;
+      renderFilteredSlice();
+    }
+  }
+
+  function renderFilteredSlice() {
+    const slice = currentMatches.slice(0, visibleCount);
+    filteredGrid.innerHTML = slice.map(g => catalog.renderGameCard(g)).join('');
+    if (loadMoreBtn) {
+      const remaining = currentMatches.length - slice.length;
+      if (remaining > 0) {
+        loadMoreBtn.classList.remove('hidden');
+        loadMoreBtn.textContent = `Load More (${remaining} remaining)`;
+      } else {
+        loadMoreBtn.classList.add('hidden');
+      }
     }
   }
 });

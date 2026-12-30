@@ -193,9 +193,45 @@
             </form>
           </div>
 
+          <div class="card-box" style="margin-bottom:18px;border-color:var(--border-gold);">
+            <div class="card-head">
+              <h2>One-Click Bulk Import (500+ Top Games)</h2>
+            </div>
+            <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">
+              Automatically fetches multiple pages of official, verified HTTPS games from your configured GameMonetize feed, deduplicates against your existing database, maps categories across all HIDAMES genres, and publishes them in safe batches of 50.
+            </p>
+            <div class="toolbar-row" style="margin-bottom:10px;">
+              <select id="gmBulkTarget">
+                <option value="100">Import up to 100 games</option>
+                <option value="250">Import up to 250 games</option>
+                <option value="500" selected>Import up to 500 games</option>
+                <option value="1000">Import up to 1,000 games</option>
+              </select>
+              <select id="gmBulkSort">
+                <option value="popular" selected>Most Popular</option>
+                <option value="hot">Trending / Hot</option>
+                <option value="best">Best Rated</option>
+                <option value="newest">Newest First</option>
+              </select>
+              <select id="gmBulkType">
+                <option value="html5" selected>All HTML5</option>
+                <option value="mobile">Mobile Ready</option>
+              </select>
+              <label class="check-inline"><input type="checkbox" id="gmBulkMarkPopular" checked> Mark top 60 Popular</label>
+              <button type="button" class="btn-gold" id="bulkImport500Btn">⚡ Import Best Games Now</button>
+              <button type="button" class="btn-outline hidden" id="bulkCancelBtn">Stop</button>
+            </div>
+            <div id="gmBulkProgressWrap" class="hidden" style="margin-top:10px;">
+              <div class="cat-bar-track" style="height:10px;margin-bottom:6px;">
+                <div class="cat-bar-fill" id="gmBulkProgressFill" style="width:0%;transition:width 0.25s ease;"></div>
+              </div>
+              <p id="gmBulkStatus" style="font-size:12px;color:var(--gold);font-weight:700;"></p>
+            </div>
+          </div>
+
           <div class="card-box">
             <div class="card-head">
-              <h2>Import from Official GameMonetize Publisher Feed</h2>
+              <h2>Browse &amp; Import Single Feed Page</h2>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 <button type="button" class="btn-outline" id="loadGmFeedBtn">↻ Load Feed</button>
                 <button type="button" class="btn-gold hidden" id="importAllGmBtn">Import All New</button>

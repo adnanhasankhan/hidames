@@ -330,18 +330,29 @@
       const sb = window.HIDAMES_AUTH.getClient();
       if (sb) {
         try {
-          const { data, error } = await sb
-            .from('games')
-            .select('*')
-            .eq('status', 'approved')
-            .order('display_order', { ascending: true })
-            .order('created_at', { ascending: false })
-            .limit(300);
-          if (!error && Array.isArray(data)) {
-            this._dbStatus = { configured: true, count: data.length, error: null };
-            data.forEach(row => registerGame(mapSupabaseItem(row)));
+          const allRows = [];
+          const PAGE = 1000;
+          let offset = 0;
+          let lastError = null;
+          while (offset < 3000) {
+            const { data, error } = await sb
+              .from('games')
+              .select('*')
+              .eq('status', 'approved')
+              .order('display_order', { ascending: true })
+              .order('created_at', { ascending: false })
+              .range(offset, offset + PAGE - 1);
+            if (error) { lastError = error; break; }
+            if (!Array.isArray(data) || data.length === 0) break;
+            allRows.push(...data);
+            if (data.length < PAGE) break;
+            offset += PAGE;
+          }
+          if (!lastError && allRows.length > 0) {
+            this._dbStatus = { configured: true, count: allRows.length, error: null };
+            allRows.forEach(row => registerGame(mapSupabaseItem(row)));
           } else {
-            this._dbStatus = { configured: true, count: 0, error: error ? error.message : null };
+            this._dbStatus = { configured: true, count: 0, error: lastError ? lastError.message : null };
           }
         } catch (e) {
           this._dbStatus = { configured: true, count: 0, error: e.message };

@@ -1,17 +1,64 @@
 // Vercel Serverless Function: Official GameMonetize Publisher JSON Feed Proxy
 // Configure GAMEMONETIZE_FEED_URL in Vercel Project Settings -> Environment Variables
-// Official format: https://gamemonetize.com/feed.php?format=0&num=60&page=1&type=html5&sort=popular
+// Official format: https://gamemonetize.com/feed.php?format=0&num=60&type=html5
+
+function normalizeHttpsUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (s.startsWith('https://')) return s;
+  // Upgrade http -> https only for official GameMonetize CDN hosts
+  if (/^http:\/\/([a-z0-9-]+\.)*gamemonetize\.(com|co)(\/|$)/i.test(s)) {
+    return s.replace(/^http:\/\//i, 'https://');
+  }
+  return '';
+}
+
+async function fetchJsonFeed(urlObj) {
+  const response = await fetch(urlObj.toString(), {
+    headers: {
+      Accept: 'application/json, text/plain, */*',
+      'User-Agent': 'Mozilla/5.0 (compatible; HIDAMES-Bot/1.0; +https://hidames.vercel.app)'
+    },
+    redirect: 'follow'
+  });
+
+  if (!response.ok) {
+    return { ok: false, error: `GameMonetize feed returned HTTP ${response.status}` };
+  }
+
+  const rawText = await response.text();
+  if (!rawText || !rawText.trim()) {
+    return { ok: true, list: [] };
+  }
+
+  let data;
+  try {
+    data = JSON.parse(rawText);
+  } catch (parseErr) {
+    const snippet = rawText.replace(/\s+/g, ' ').slice(0, 120);
+    return {
+      ok: false,
+      error: `Feed did not return valid JSON (make sure format=0 is set). Preview: ${snippet}`
+    };
+  }
+
+  const list = Array.isArray(data)
+    ? data
+    : (Array.isArray(data.games) ? data.games : []);
+  return { ok: true, list };
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const baseFeedUrl = process.env.GAMEMONETIZE_FEED_URL;
+  const baseFeedUrl = (process.env.GAMEMONETIZE_FEED_URL || '').trim();
   if (!baseFeedUrl) {
     return res.status(200).json({
       configured: false,
       games: [],
-      message: 'Set GAMEMONETIZE_FEED_URL in Vercel Environment Variables using your official GameMonetize RSS/JSON Builder URL.'
+      message: 'GAMEMONETIZE_FEED_URL is missing in Vercel Environment Variables. Add it, Save, and Redeploy.'
     });
   }
 
@@ -19,9 +66,7 @@ export default async function handler(req, res) {
     const targetUrl = new URL(baseFeedUrl);
 
     // Force JSON format (GameMonetize format=0 returns JSON)
-    if (!targetUrl.searchParams.has('format')) {
-      targetUrl.searchParams.set('format', '0');
-    }
+    targetUrl.searchParams.set('format', '0');
 
     // Optional safe query passthrough for Admin Importer & Pagination
     const reqNum = Number(req.query && req.query.num);
@@ -54,42 +99,38 @@ export default async function handler(req, res) {
       });
     }
 
-    const response = await fetch(targetUrl.toString(), {
-      headers: { Accept: 'application/json' }
-    });
+    let result = await fetchJsonFeed(targetUrl);
 
-    if (!response.ok) {
+    // If passing sort or type caused an empty list or error, retry cleanly with just format/num/page
+    if ((!result.ok || result.list.length === 0) && (targetUrl.searchParams.has('sort') || targetUrl.searchParams.has('type'))) {
+      const fallbackUrl = new URL(baseFeedUrl);
+      fallbackUrl.searchParams.set('format', '0');
+      if (targetUrl.searchParams.has('num')) fallbackUrl.searchParams.set('num', targetUrl.searchParams.get('num'));
+      if (targetUrl.searchParams.has('page')) fallbackUrl.searchParams.set('page', targetUrl.searchParams.get('page'));
+      const retry = await fetchJsonFeed(fallbackUrl);
+      if (retry.ok && retry.list.length > 0) {
+        result = retry;
+      }
+    }
+
+    if (!result.ok) {
       return res.status(200).json({
         configured: true,
         games: [],
-        error: `GameMonetize feed returned HTTP ${response.status}`
+        error: result.error
       });
     }
 
-    const rawText = await response.text();
-    let data;
-    try {
-      data = JSON.parse(rawText);
-    } catch (parseErr) {
-      return res.status(200).json({
-        configured: true,
-        games: [],
-        error: 'Feed did not return valid JSON. Make sure GAMEMONETIZE_FEED_URL uses format=0 (JSON).'
-      });
-    }
-
-    const rawList = Array.isArray(data) ? data : (Array.isArray(data.games) ? data.games : []);
     const seenUrls = new Set();
     const games = [];
 
-    for (const item of rawList) {
+    for (const item of result.list) {
       if (!item || typeof item !== 'object') continue;
       const title = String(item.title || '').trim();
-      const gameUrl = String(item.url || '').trim();
-      const thumbUrl = String(item.thumb || item.image || '').trim();
+      const gameUrl = normalizeHttpsUrl(item.url);
+      const thumbUrl = normalizeHttpsUrl(item.thumb || item.image || '');
 
-      // Skip invalid or non-HTTPS playable URLs
-      if (!title || !gameUrl.startsWith('https://')) continue;
+      if (!title || !gameUrl) continue;
       const key = gameUrl.toLowerCase();
       if (seenUrls.has(key)) continue;
       seenUrls.add(key);
@@ -100,7 +141,7 @@ export default async function handler(req, res) {
         description: String(item.description || '').trim(),
         instructions: String(item.instructions || '').trim(),
         url: gameUrl,
-        thumb: thumbUrl.startsWith('https://') ? thumbUrl : '',
+        thumb: thumbUrl,
         category: String(item.category || 'Arcade').trim(),
         tags: String(item.tags || '').trim(),
         width: Number(item.width) || 800,
@@ -123,6 +164,7 @@ export default async function handler(req, res) {
     res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=600');
     return res.status(200).json({
       configured: true,
+      rawCount: result.list.length,
       count: filtered.length,
       games: filtered
     });

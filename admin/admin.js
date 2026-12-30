@@ -12,8 +12,9 @@
   let categories = [];
   let users = [];
   let currentPage = 1;
-  const PAGE_SIZE = 10;
+  const PAGE_SIZE = 20;
   let pendingDeleteId = null;
+  let bulkCancelRequested = false;
 
   function esc(str) {
     return String(str || '')
@@ -201,6 +202,11 @@
     document.getElementById('gmQuickAddForm').addEventListener('submit', handleGmQuickAdd);
     document.getElementById('loadGmFeedBtn').addEventListener('click', loadGameMonetizeFeed);
     document.getElementById('importAllGmBtn').addEventListener('click', importAllNewFromFeed);
+    document.getElementById('bulkImport500Btn').addEventListener('click', runBulkImportGames);
+    document.getElementById('bulkCancelBtn').addEventListener('click', () => {
+      bulkCancelRequested = true;
+      document.getElementById('bulkCancelBtn').disabled = true;
+    });
     document.getElementById('addCategoryForm').addEventListener('submit', handleAddCategory);
     document.getElementById('refreshUsersBtn').addEventListener('click', fetchUsers);
     ['adminUsersSearch', 'adminUsersRoleFilter'].forEach(id => {
@@ -269,18 +275,30 @@
   }
 
   async function fetchGames() {
-    const { data, error } = await sb
-      .from('games')
-      .select('*')
-      .order('display_order', { ascending: true })
-      .order('created_at', { ascending: false });
+    const collected = [];
+    const CHUNK = 1000;
+    let offset = 0;
 
-    if (error) {
-      showToast(`Error loading games: ${error.message}`, true);
-      allGames = [];
-      return;
+    while (offset < 5000) {
+      const { data, error } = await sb
+        .from('games')
+        .select('*')
+        .order('display_order', { ascending: true })
+        .order('created_at', { ascending: false })
+        .range(offset, offset + CHUNK - 1);
+
+      if (error) {
+        showToast(`Error loading games: ${error.message}`, true);
+        allGames = collected;
+        return;
+      }
+      if (!Array.isArray(data) || data.length === 0) break;
+      collected.push(...data);
+      if (data.length < CHUNK) break;
+      offset += CHUNK;
     }
-    allGames = data || [];
+
+    allGames = collected;
   }
 
   function renderDashboard() {
@@ -764,6 +782,140 @@
     } finally {
       btn.disabled = false;
       btn.textContent = 'Import All New';
+    }
+  }
+
+  // Multi-page One-Click Bulk Importer (100 / 250 / 500 / 1000 genuine GameMonetize games)
+  async function runBulkImportGames() {
+    const targetCount = Math.max(50, Math.min(1000, Number(document.getElementById('gmBulkTarget').value) || 500));
+    const sort = document.getElementById('gmBulkSort').value || 'popular';
+    const type = document.getElementById('gmBulkType').value || 'html5';
+    const markTopPopular = document.getElementById('gmBulkMarkPopular').checked;
+
+    const btn = document.getElementById('bulkImport500Btn');
+    const cancelBtn = document.getElementById('bulkCancelBtn');
+    const progressWrap = document.getElementById('gmBulkProgressWrap');
+    const progressFill = document.getElementById('gmBulkProgressFill');
+    const statusEl = document.getElementById('gmBulkStatus');
+
+    bulkCancelRequested = false;
+    btn.disabled = true;
+    cancelBtn.disabled = false;
+    cancelBtn.classList.remove('hidden');
+    progressWrap.classList.remove('hidden');
+    progressFill.style.width = '4%';
+    statusEl.textContent = `Scanning existing database (${allGames.length} games) & preparing import...`;
+
+    const existingSlugs = new Set(allGames.map(g => String(g.slug || '').toLowerCase()).filter(Boolean));
+    const existingUrls = new Set(allGames.map(g => String(g.game_url || '').trim().toLowerCase()).filter(Boolean));
+    const hasExistingFeatured = allGames.some(g => g.is_featured);
+    const baseDisplayOrder = allGames.reduce((max, g) => Math.max(max, Number(g.display_order || 0)), 0);
+
+    const PER_PAGE = 100;
+    const MAX_PAGES = Math.min(25, Math.ceil(targetCount / PER_PAGE) + 4); // extra pages to offset duplicates
+    let totalImported = 0;
+    let totalSkipped = 0;
+    let totalFailed = 0;
+
+    try {
+      for (let page = 1; page <= MAX_PAGES; page++) {
+        if (bulkCancelRequested || totalImported >= targetCount) break;
+
+        statusEl.textContent = `Fetching GameMonetize page ${page} (${sort}) • ${totalImported}/${targetCount} imported • ${totalSkipped} skipped...`;
+
+        const params = new URLSearchParams({
+          sort,
+          type,
+          num: String(PER_PAGE),
+          page: String(page)
+        });
+
+        const res = await fetch(`${window.HIDAMES_CONFIG.GAMEMONETIZE_API}?${params.toString()}`);
+        const data = await res.json();
+
+        if (!data.configured) {
+          throw new Error('GAMEMONETIZE_FEED_URL is not configured in Vercel Environment Variables yet.');
+        }
+        if (data.error) {
+          throw new Error(data.error);
+        }
+
+        const feedGames = Array.isArray(data.games) ? data.games : [];
+        if (feedGames.length === 0) {
+          statusEl.textContent = `Reached end of GameMonetize feed at page ${page}.`;
+          break;
+        }
+
+        const newPayloads = [];
+        for (const item of feedGames) {
+          if (totalImported + newPayloads.length >= targetCount) break;
+          if (!item || !item.url || !String(item.url).startsWith('https://')) {
+            totalSkipped++;
+            continue;
+          }
+          const payload = buildGmRowPayload(item);
+          const urlKey = String(payload.game_url || '').trim().toLowerCase();
+          if (existingSlugs.has(payload.slug) || existingUrls.has(urlKey)) {
+            totalSkipped++;
+            continue;
+          }
+          existingSlugs.add(payload.slug);
+          existingUrls.add(urlKey);
+
+          const rankIndex = totalImported + newPayloads.length;
+          if (markTopPopular && rankIndex < 60 && baseDisplayOrder === 0) {
+            payload.is_popular = true;
+          } else if (markTopPopular && rankIndex < 30 && !allGames.some(g => g.is_popular)) {
+            payload.is_popular = true;
+          }
+          if (!hasExistingFeatured && rankIndex < 12) {
+            payload.is_featured = true;
+          }
+          payload.display_order = baseDisplayOrder + rankIndex + 1;
+          newPayloads.push(payload);
+        }
+
+        // Insert safely in batches of 50 (with single-row fallback if a constraint hits)
+        const BATCH = 50;
+        for (let i = 0; i < newPayloads.length; i += BATCH) {
+          if (bulkCancelRequested) break;
+          const chunk = newPayloads.slice(i, i + BATCH);
+          const { error: batchErr } = await sb.from('games').insert(chunk);
+
+          if (!batchErr) {
+            totalImported += chunk.length;
+          } else {
+            for (const row of chunk) {
+              const { error: singleErr } = await sb.from('games').insert(row);
+              if (!singleErr) totalImported++;
+              else if (singleErr.code === '23505') totalSkipped++;
+              else totalFailed++;
+            }
+          }
+
+          const pct = Math.min(100, Math.round((totalImported / targetCount) * 100));
+          progressFill.style.width = `${Math.max(4, pct)}%`;
+          statusEl.textContent = `Importing... ${totalImported}/${targetCount} new games added • ${totalSkipped} duplicates skipped${totalFailed ? ` • ${totalFailed} failed` : ''}`;
+        }
+
+        if (feedGames.length < 10) break;
+      }
+
+      progressFill.style.width = totalImported >= targetCount ? '100%' : progressFill.style.width;
+      const summary = bulkCancelRequested
+        ? `Stopped early. Added ${totalImported} new games (${totalSkipped} duplicates skipped).`
+        : `Done! Imported & published ${totalImported} new games (${totalSkipped} duplicates skipped${totalFailed ? `, ${totalFailed} errors` : ''}).`;
+      statusEl.textContent = summary;
+      showToast(summary, totalImported === 0 && totalFailed > 0);
+      await refreshAll();
+    } catch (err) {
+      statusEl.textContent = `Import stopped: ${err.message}`;
+      showToast(err.message || 'Bulk import failed.', true);
+    } finally {
+      btn.disabled = false;
+      cancelBtn.classList.add('hidden');
+      cancelBtn.disabled = false;
+      bulkCancelRequested = false;
     }
   }
 
